@@ -174,6 +174,10 @@ final class UbuntuModel {
             error = "To enable JIT, turn off Debug executable in the Xcode Run scheme and launch Ubuntu iOS again."
             return
         }
+        if #available(iOS 27.0, *), !hasPairing, !ubuntu_debugger_attached() {
+            pairThisDevice()
+            return
+        }
         triedSavedPairing = hasPairing
         LocalDevicePairing.shared.clearStatus()
         activity = "Connecting to this device…"
