@@ -35,6 +35,7 @@ static _Atomic int stop_requested;
 static os_unfair_lock display_lock = OS_UNFAIR_LOCK_INIT;
 static CFTypeRef display_layer;
 static int display_layer_set;
+static int display_layer_fill;
 static _Atomic(HvFbDisplay *) display_fb;
 
 static void (*exit_cb)(int reason);
@@ -112,14 +113,15 @@ static void prepare_cpu_thread(void) {
     if (c != QOS_CLASS_DEFAULT) pthread_set_qos_class_self_np(c, 0);
 }
 
-void hv_winvm_set_display_layer(void *layer) {
+void hv_winvm_set_display_layer(void *layer, int fill) {
     CFTypeRef retained = layer ? CFRetain(layer) : NULL;
     os_unfair_lock_lock(&display_lock);
     CFTypeRef previous = display_layer;
     display_layer = retained;
     display_layer_set = 1;
+    display_layer_fill = fill;
     HvFbDisplay *fb = atomic_load_explicit(&display_fb, memory_order_acquire);
-    if (fb) hv_fb_metal_set_layer(fb, layer);
+    if (fb) hv_fb_metal_set_layer(fb, layer, fill);
     os_unfair_lock_unlock(&display_lock);
     if (previous) CFRelease(previous);
 }
@@ -210,7 +212,7 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
     board.poll = board_poll;
 
     os_unfair_lock_lock(&display_lock);
-    if (display_layer_set && board.fb) hv_fb_metal_set_layer(board.fb, (void *)display_layer);
+    if (display_layer_set && board.fb) hv_fb_metal_set_layer(board.fb, (void *)display_layer, display_layer_fill);
     atomic_store_explicit(&display_fb, board.fb, memory_order_release);
     os_unfair_lock_unlock(&display_lock);
 

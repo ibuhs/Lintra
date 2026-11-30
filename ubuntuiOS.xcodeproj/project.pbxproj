@@ -45,6 +45,7 @@
 		CF53614F68DF8371AD39542B /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 9DB59B0AD1AE16A939720976 /* henge-jit.js */; };
 		D610A732153B88B60C0CA371 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E2B890031FF0E2E34182A8D /* AVFoundation.framework */; };
 		DA043102D59276FEB7652222 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 24E7A2E53696B926089431B2 /* AudioToolbox.framework */; };
+		DD52455E6380F545CDF996C5 /* DesktopTrackpad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8520633C5435AD507FA19882 /* DesktopTrackpad.swift */; };
 		E57E6D7DF62CB9E00B8CF1E2 /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = 85A86C1FA8840B579E2F310C /* Seed.iso */; };
 		F685643E0B5582343D179644 /* StikJIT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CA76532BCC30CDBB4873FFC0 /* StikJIT-LICENSE.txt */; };
 		F9CBB9ABCB92A2B41FD325D2 /* idevice-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2E07492AA4EF2963DF74C049 /* idevice-LICENSE.txt */; };
@@ -108,6 +109,7 @@
 		7BA39C5183F8A6C60FA6EE96 /* LocalPairingListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPairingListener.swift; sourceTree = "<group>"; };
 		827675D0A7149042755854F9 /* GuestPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestPassword.swift; sourceTree = "<group>"; };
 		845CD7E077EFF704C3AFF607 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		8520633C5435AD507FA19882 /* DesktopTrackpad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTrackpad.swift; sourceTree = "<group>"; };
 		85A86C1FA8840B579E2F310C /* Seed.iso */ = {isa = PBXFileReference; path = Seed.iso; sourceTree = "<group>"; };
 		88FA4920C3506007FD8A746E /* Firmware */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Firmware; path = Resources/Firmware; sourceTree = SOURCE_ROOT; };
 		8B40B9E2B0432471DEA75885 /* GuestDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestDisk.swift; sourceTree = "<group>"; };
@@ -165,6 +167,7 @@
 			children = (
 				BBB31DD9C5A4E1B22953AD29 /* Assets.xcassets */,
 				79C626643087767141655338 /* DesktopScreen.swift */,
+				8520633C5435AD507FA19882 /* DesktopTrackpad.swift */,
 				8B40B9E2B0432471DEA75885 /* GuestDisk.swift */,
 				827675D0A7149042755854F9 /* GuestPassword.swift */,
 				6BA1B80128F604B1A714CE23 /* JITHelperSession.swift */,
@@ -379,6 +382,7 @@
 			files = (
 				98097A0B3508972F8FAB1736 /* CloudImage.c in Sources */,
 				BC2D6118F6FA1AC7D621D5E0 /* DesktopScreen.swift in Sources */,
+				DD52455E6380F545CDF996C5 /* DesktopTrackpad.swift in Sources */,
 				A46CE093B2EFAD0D4B797D53 /* GuestDisk.swift in Sources */,
 				59E63D0E3905EF1437C6DEA2 /* GuestPassword.swift in Sources */,
 				351E690B819FC81E02E430DA /* JITHelperSession.swift in Sources */,
@@ -452,7 +456,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -471,7 +475,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -622,7 +626,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -635,7 +639,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

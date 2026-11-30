@@ -16,7 +16,28 @@ fi
 trap 'echo "Desktop setup stopped. Check the message above and run setup again."' ERR
 export DEBIAN_FRONTEND=noninteractive
 
-echo "Downloading package information for the Xfce desktop…"
+case "${1:-xfce}" in
+    xfce)
+        desktop="Xfce"
+        session=xfce
+        packages=(xfce4 xfce4-terminal)
+        ;;
+    gnome)
+        desktop="Ubuntu Desktop"
+        session=ubuntu-xorg
+        packages=(ubuntu-desktop-minimal gnome-terminal libgl1-mesa-dri)
+        # Keep the lightweight greeter shared by both environments.
+        printf '%s\n' \
+            'lightdm shared/default-x-display-manager select lightdm' \
+            'gdm3 shared/default-x-display-manager select lightdm' | debconf-set-selections
+        ;;
+    *)
+        echo "Choose either Xfce or Ubuntu Desktop."
+        exit 1
+        ;;
+esac
+
+echo "Downloading package information for $desktop…"
 apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
 
 install -d /etc/X11/xorg.conf.d /etc/lightdm/lightdm.conf.d /etc/lightdm/lightdm-gtk-greeter.conf.d /etc/systemd/system/lightdm.service.d
@@ -27,10 +48,10 @@ Section "Device"
     Option "fbdev" "/dev/fb0"
 EndSection
 XORG
-cat > /etc/lightdm/lightdm.conf.d/90-ubuntuios.conf <<'LIGHTDM'
+cat > /etc/lightdm/lightdm.conf.d/90-ubuntuios.conf <<LIGHTDM
 [Seat:*]
 greeter-session=lightdm-gtk-greeter
-user-session=xfce
+user-session=$session
 LIGHTDM
 cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/90-ubuntuios.conf <<'GREETER'
 [greeter]
@@ -44,9 +65,9 @@ ExecStartPost=/bin/sh -c '(echo; echo Ubuntu iOS desktop is ready.) >/dev/ttyAMA
 SYSTEMD
 systemctl daemon-reload
 
-echo "Installing Xfce and the graphical login…"
+echo "Installing $desktop and the graphical login…"
 apt-get -y -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 install --no-install-recommends \
-    xfce4 xfce4-terminal lightdm lightdm-gtk-greeter accountsservice adwaita-icon-theme dbus-x11 fonts-dejavu-core \
+    "${packages[@]}" lightdm lightdm-gtk-greeter accountsservice adwaita-icon-theme dbus-x11 fonts-dejavu-core \
     xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev
 
 systemctl add-wants multi-user.target lightdm.service

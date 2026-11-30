@@ -11,6 +11,7 @@
 		077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */ = {isa = PBXBuildFile; fileRef = 28F589EBAF88D99B83BF4275 /* Firmware */; };
 		0B12D9B01174D304AC808E18 /* TerminalKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A63601F772F52E7C64339C1 /* TerminalKey.swift */; };
 		0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D25F51A4CD48D3D2082A69E /* Assets.xcassets */; };
+		116208C7BFDECF30D3CB6328 /* DesktopTrackpad.swift in Sources */ = {isa = PBXBuildFile; fileRef = E37460949878FF70394EC70D /* DesktopTrackpad.swift */; };
 		142BA48168BD7804FF4B0685 /* DesktopScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */; };
 		1811B88A490B6FBB6808475B /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = C0B76AECC211848DAFB4681C /* Seed.iso */; };
 		2576EC3D8107EB2713D21122 /* LocalPairingListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */; };
@@ -157,6 +158,7 @@
 		C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = UbuntuiOSJITHelper.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2D2E219C893353035E51A51 /* Desktop.iso */ = {isa = PBXFileReference; path = Desktop.iso; sourceTree = "<group>"; };
 		D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTunnel.swift; sourceTree = "<group>"; };
+		E37460949878FF70394EC70D /* DesktopTrackpad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTrackpad.swift; sourceTree = "<group>"; };
 		EFD6DF0E25101883E12A68A7 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		FBEB543DB1C3F9474104C45F /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -276,6 +278,7 @@
 			children = (
 				1D25F51A4CD48D3D2082A69E /* Assets.xcassets */,
 				61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */,
+				E37460949878FF70394EC70D /* DesktopTrackpad.swift */,
 				4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */,
 				8662EDB7134A8D9573A8C22F /* GuestPassword.swift */,
 				544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */,
@@ -475,6 +478,7 @@
 			files = (
 				65278F7A91EA736C9667E013 /* CloudImage.c in Sources */,
 				142BA48168BD7804FF4B0685 /* DesktopScreen.swift in Sources */,
+				116208C7BFDECF30D3CB6328 /* DesktopTrackpad.swift in Sources */,
 				FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */,
 				8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */,
 				28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */,
@@ -643,7 +647,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -656,7 +660,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -753,7 +757,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -772,7 +776,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

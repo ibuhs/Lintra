@@ -6,9 +6,11 @@ import QuartzCore
 struct DesktopScreen: View {
     let model: UbuntuModel
     let openConsole: () -> Void
+    let openSetupConsole: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var halfOpen = false
     @State private var keyboardOverride: Keyboard?
+    @State private var pointer = DesktopPointer()
     @State private var confirmForceStop = false
 
     private enum Keyboard { case hidden, deck, system }
@@ -27,12 +29,14 @@ struct DesktopScreen: View {
 
                 VStack(spacing: 0) {
                     ZStack(alignment: .bottomTrailing) {
-                        DesktopDisplay(systemKeyboard: keyboard == .system) { folded in
+                        DesktopDisplay(systemKeyboard: keyboard == .system, pointer: pointer) { folded in
                             if halfOpen != folded {
                                 halfOpen = folded
                                 keyboardOverride = nil
                             }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("desktop.display")
                         if !model.desktopReady || !model.running {
                             statusPanel
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,17 +48,7 @@ struct DesktopScreen: View {
                     .frame(height: max(1, viewport.size.height - dockHeight))
 
                     if keyboard == .deck {
-                        TerminalKeyboardDeck(
-                            height: max(0, dockHeight - safe.bottom),
-                            keyAction: DesktopKeys.press
-                        ) {
-                            keyboardOverride = .system
-                        } hideKeyboard: {
-                            keyboardOverride = .hidden
-                        }
-                        .padding(.horizontal, max(safe.leading, safe.trailing))
-                        .frame(height: dockHeight, alignment: .top)
-                        .background(Color(white: 0.11))
+                        inputDeck(height: dockHeight, safe: safe, showsTrackpad: split)
                     }
                 }
             }
@@ -72,6 +66,37 @@ struct DesktopScreen: View {
         .onDisappear(perform: model.checkpoint)
     }
 
+    private func inputDeck(height: CGFloat, safe: EdgeInsets, showsTrackpad: Bool) -> some View {
+        let available = max(0, height - safe.bottom)
+        let padHeight = showsTrackpad ? min(116, (available * 0.28).rounded()) : 0
+        let keyboardHeight = max(0, available - (showsTrackpad ? padHeight + 12 : 0))
+        return VStack(spacing: 0) {
+            TerminalKeyboardDeck(height: keyboardHeight, keyAction: DesktopKeys.press) {
+                keyboardOverride = .system
+            } hideKeyboard: {
+                keyboardOverride = .hidden
+            }
+            .frame(height: keyboardHeight, alignment: .top)
+
+            if showsTrackpad {
+                let shape = RoundedRectangle(cornerRadius: 18)
+                DesktopTrackpad(pointer: pointer)
+                    .frame(maxWidth: 350)
+                    .frame(height: padHeight)
+                    .background(.white.opacity(0.08), in: shape)
+                    .overlay { shape.strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
+                    .clipShape(shape)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+            }
+        }
+        .padding(.horizontal, max(safe.leading, safe.trailing))
+        .frame(height: height, alignment: .top)
+        .background(Color(white: 0.11))
+    }
+
     private var statusPanel: some View {
         VStack(spacing: 14) {
             Image(systemName: "desktopcomputer")
@@ -81,19 +106,24 @@ struct DesktopScreen: View {
             Text(model.running ? "Ubuntu Desktop" : "Ubuntu is stopped")
                 .font(.headline)
             if model.running {
-                if model.desktopSetupAttempt != nil {
-                    ProgressView("Installing Xfce…")
+                if let attempt = model.desktopSetupAttempt {
+                    ProgressView("Installing \(attempt.environment.title)…")
                 } else if model.desktopConfigured {
                     ProgressView("Starting the graphical login…")
                 } else {
-                    Text("First launch? Install Xfce from the Ubuntu console.")
+                    Text("First launch? Choose a desktop environment from the Ubuntu console.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                Button(model.desktopSetupAttempt != nil ? "Show Installation Log" : model.desktopConfigured ? "Open Console" : "Open Setup Console",
-                       systemImage: "terminal", action: openConsole)
-                    .buttonStyle(.glass)
+                if model.desktopSetupAttempt != nil || !model.desktopConfigured {
+                    Button(model.desktopSetupAttempt == nil ? "Open Setup Console" : "Show Installation Log",
+                           systemImage: "terminal", action: openSetupConsole)
+                        .buttonStyle(.glass)
+                } else {
+                    Button("Open Console", systemImage: "terminal", action: openConsole)
+                        .buttonStyle(.glass)
+                }
             } else {
                 Button("Back to Ubuntu iOS", action: { dismiss() })
                     .buttonStyle(.glass)
@@ -118,6 +148,7 @@ struct DesktopScreen: View {
             Menu {
                 Button("Open Console", systemImage: "terminal", action: openConsole)
                 if model.running && model.desktopReady {
+                    Button("Install Desktop Environment", systemImage: "square.and.arrow.down", action: openSetupConsole)
                     Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
                     Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                 }
@@ -150,9 +181,10 @@ struct DesktopScreen: View {
 
 private struct DesktopDisplay: UIViewRepresentable {
     let systemKeyboard: Bool
+    let pointer: DesktopPointer
     let onHingeChange: (Bool) -> Void
 
-    func makeUIView(context: Context) -> DesktopSurface { DesktopSurface() }
+    func makeUIView(context: Context) -> DesktopSurface { DesktopSurface(pointer: pointer) }
 
     func updateUIView(_ view: DesktopSurface, context: Context) {
         view.onHingeChange = onHingeChange
@@ -162,10 +194,10 @@ private struct DesktopDisplay: UIViewRepresentable {
 
 private final class DesktopSurface: UIView, UIKeyInput {
     override class var layerClass: AnyClass { CAMetalLayer.self }
+    private let pointer: DesktopPointer
     private var keyboardVisible = false
     private var hardwareKeys = Set<UInt8>()
-    private var lastPointer = CGPoint(x: 0.5, y: 0.5)
-    private var buttons: UInt8 = 0
+    private var dragging = false
     var onHingeChange: ((Bool) -> Void)?
 
     override var canBecomeFirstResponder: Bool { keyboardVisible }
@@ -176,8 +208,9 @@ private final class DesktopSurface: UIView, UIKeyInput {
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(pointer: DesktopPointer) {
+        self.pointer = pointer
+        super.init(frame: .zero)
         backgroundColor = .black
         isAccessibilityElement = true
         accessibilityLabel = "Ubuntu desktop display"
@@ -294,35 +327,25 @@ private final class DesktopSurface: UIView, UIKeyInput {
     private func releaseInput() {
         for usage in hardwareKeys { ubuntu_desktop_key(usage, false) }
         hardwareKeys.removeAll()
-        if buttons != 0 {
-            buttons = 0
-            sendPointer()
-        }
+        endDrag()
     }
 
     private func position(_ point: CGPoint, clamp: Bool = false) -> CGPoint? {
-        var width: UInt32 = 0
-        var height: UInt32 = 0
-        guard ubuntu_display_size(&width, &height), width > 0, height > 0, !bounds.isEmpty else { return nil }
-        let ratio = min(bounds.width / CGFloat(width), bounds.height / CGFloat(height))
-        let size = CGSize(width: CGFloat(width) * ratio, height: CGFloat(height) * ratio)
-        let x = (point.x - (bounds.width - size.width) / 2) / size.width
-        let y = (point.y - (bounds.height - size.height) / 2) / size.height
+        guard ubuntu_display_size(nil, nil), !bounds.isEmpty else { return nil }
+        let x = point.x / bounds.width
+        let y = point.y / bounds.height
         guard clamp || ((0...1).contains(x) && (0...1).contains(y)) else { return nil }
         return CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
     }
 
-    private func sendPointer(wheel: Int8 = 0) {
-        ubuntu_desktop_pointer(lastPointer.x, lastPointer.y, buttons, wheel)
+    private func endDrag() {
+        dragging = false
+        pointer.setDragging(false, from: .display)
     }
 
     @objc private func tapPointer(_ gesture: UITapGestureRecognizer) {
         guard let point = position(gesture.location(in: self)) else { return }
-        lastPointer = point
-        buttons = gesture.buttonMaskRequired == .secondary ? 2 : 1
-        sendPointer()
-        buttons = 0
-        sendPointer()
+        pointer.click(gesture.buttonMaskRequired == .secondary ? .right : .left, at: point)
     }
 
     @objc private func dragPointer(_ gesture: UIPanGestureRecognizer) {
@@ -331,18 +354,14 @@ private final class DesktopSurface: UIView, UIKeyInput {
         case .began:
             let translation = gesture.translation(in: self)
             guard let start = position(CGPoint(x: location.x - translation.x, y: location.y - translation.y)) else { return }
-            lastPointer = start
-            buttons = 1
-            sendPointer()
+            dragging = true
+            pointer.move(to: start)
+            pointer.setDragging(true, from: .display)
         case .changed:
-            guard buttons == 1, let next = position(location, clamp: true) else { return }
-            lastPointer = next
-            sendPointer()
+            guard dragging, let next = position(location, clamp: true) else { return }
+            pointer.move(to: next)
         case .ended, .cancelled, .failed:
-            if buttons == 1 {
-                buttons = 0
-                sendPointer()
-            }
+            endDrag()
         default:
             break
         }
@@ -350,26 +369,20 @@ private final class DesktopSurface: UIView, UIKeyInput {
 
     @objc private func rightClick(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, let point = position(gesture.location(in: self)) else { return }
-        lastPointer = point
-        buttons = 2
-        sendPointer()
-        buttons = 0
-        sendPointer()
+        pointer.click(.right, at: point)
     }
 
     @objc private func hover(_ gesture: UIHoverGestureRecognizer) {
         guard gesture.state == .began || gesture.state == .changed,
               let point = position(gesture.location(in: self)) else { return }
-        lastPointer = point
-        sendPointer()
+        pointer.move(to: point)
     }
 
     @objc private func scrollWheel(_ gesture: UIPanGestureRecognizer) {
         guard gesture.state == .changed else { return }
         let steps = gesture.translation(in: self).y / 24
         guard abs(steps) >= 1 else { return }
-        if let point = position(gesture.location(in: self)) { lastPointer = point }
-        sendPointer(wheel: Int8(max(-127, min(127, steps))))
+        pointer.scroll(Int8(max(-127, min(127, steps))), at: position(gesture.location(in: self)))
         gesture.setTranslation(.zero, in: self)
     }
 }

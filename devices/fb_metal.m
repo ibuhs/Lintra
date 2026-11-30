@@ -38,6 +38,7 @@ static NSString *const kFbShaderSource =
     HvFbDisplay *fb;
     os_unfair_lock lock;
     CAMetalLayer *layer;
+    BOOL fillsLayer;
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     id<MTLRenderPipelineState> pipeline;
@@ -49,7 +50,7 @@ static NSString *const kFbShaderSource =
     CGSize lastDrawableSize;
 }
 - (instancetype)initWithDisplay:(HvFbDisplay *)display;
-- (void)setTargetLayer:(CAMetalLayer *)newLayer;
+- (void)setTargetLayer:(CAMetalLayer *)newLayer fill:(BOOL)fill;
 - (void)tick;
 @end
 
@@ -76,9 +77,10 @@ static NSString *const kFbShaderSource =
     return self;
 }
 
-- (void)setTargetLayer:(CAMetalLayer *)newLayer {
+- (void)setTargetLayer:(CAMetalLayer *)newLayer fill:(BOOL)fill {
     os_unfair_lock_lock(&lock);
     layer = newLayer;
+    fillsLayer = fill;
     lastHash = 0;
     lastDrawableSize = CGSizeZero;
     if (layer && device) {
@@ -172,10 +174,12 @@ static uint64_t quick_frame_hash(const uint8_t *px, uint32_t w, uint32_t h, uint
         float dstAspect = (float)(dsize.width / dsize.height);
         float srcAspect = (float)w / (float)h;
         float scale[2] = {1.0f, 1.0f};
-        if (dstAspect > srcAspect) {
-            scale[0] = srcAspect / dstAspect;
-        } else {
-            scale[1] = dstAspect / srcAspect;
+        if (!fillsLayer) {
+            if (dstAspect > srcAspect) {
+                scale[0] = srcAspect / dstAspect;
+            } else {
+                scale[1] = dstAspect / srcAspect;
+            }
         }
 
         MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -215,10 +219,10 @@ static HvFbMetalPresenter *ensure_presenter(HvFbDisplay *fb) {
     return p;
 }
 
-void hv_fb_metal_set_layer(HvFbDisplay *fb, void *ca_metal_layer) {
+void hv_fb_metal_set_layer(HvFbDisplay *fb, void *ca_metal_layer, int fill) {
     HvFbMetalPresenter *p = ensure_presenter(fb);
     if (!p) return;
-    [p setTargetLayer:(__bridge CAMetalLayer *)ca_metal_layer];
+    [p setTargetLayer:(__bridge CAMetalLayer *)ca_metal_layer fill:fill != 0];
 }
 
 uint64_t hv_fb_metal_frames(HvFbDisplay *fb) {

@@ -3,6 +3,11 @@ import Foundation
 import Observation
 import UIKit
 
+struct DesktopSetupAttempt: Equatable {
+    let id: UUID
+    let environment: DesktopEnvironment
+}
+
 @MainActor @Observable
 final class UbuntuModel {
     private(set) var installed = GuestDisk.isInstalled
@@ -14,7 +19,7 @@ final class UbuntuModel {
     private(set) var desktopBoot = false
     private(set) var desktopReady = false
     private(set) var desktopConfigured = UserDefaults.standard.bool(forKey: "DesktopConfigured")
-    private(set) var desktopSetupAttempt: String?
+    private(set) var desktopSetupAttempt: DesktopSetupAttempt?
     var error: String?
     private var diskTask: Task<Void, Never>?
     private var jitTask: Task<Void, Never>?
@@ -32,7 +37,7 @@ final class UbuntuModel {
     var canStart: Bool { installed && jitReady && !running && !busy }
     var installing: Bool { diskTask != nil }
     var canRunDesktopSetup: Bool {
-        guard running, desktopBoot, !desktopReady, desktopSetupAttempt == nil,
+        guard running, desktopBoot, desktopSetupAttempt == nil,
               let line = console.split(separator: "\n", omittingEmptySubsequences: false).last else { return false }
         return line.hasSuffix("$ ") || line.hasSuffix("# ")
     }
@@ -242,14 +247,15 @@ final class UbuntuModel {
         }
     }
 
-    func runDesktopSetup() {
+    func runDesktopSetup(_ environment: DesktopEnvironment) {
         guard canRunDesktopSetup else { return }
-        let id = UUID().uuidString
-        let command = GuestDisk.desktopSetupCommand
-            + " ; result=$?; printf '\\nUBUNTUIOS_SETUP_\(id)=%d\\n' \"$result\"\r"
+        error = nil
+        let attempt = DesktopSetupAttempt(id: UUID(), environment: environment)
+        let command = GuestDisk.desktopSetupCommand(for: environment)
+            + " ; result=$?; printf '\\nUBUNTUIOS_SETUP_\(attempt.id.uuidString)=%d\\n' \"$result\"\r"
         let bytes = Array(command.utf8)
         if bytes.withUnsafeBufferPointer({ ubuntu_write_console($0.baseAddress, $0.count) }) {
-            desktopSetupAttempt = id
+            desktopSetupAttempt = attempt
         } else {
             error = "The Ubuntu console is busy. Try running setup again."
         }
@@ -258,13 +264,16 @@ final class UbuntuModel {
     private func observeDesktopStatus() {
         let recent = console.suffix(4096)
         if let attempt = desktopSetupAttempt {
-            let marker = "\nUBUNTUIOS_SETUP_\(attempt)="
+            let marker = "\nUBUNTUIOS_SETUP_\(attempt.id.uuidString)="
             if let range = recent.range(of: marker),
                let end = recent[range.upperBound...].firstIndex(of: "\n") {
                 desktopSetupAttempt = nil
-                desktopReady = recent[range.upperBound..<end] == "0"
-                if desktopReady { setDesktopConfigured(true) }
-                else { error = "Desktop setup stopped. Check the console and try again." }
+                if recent[range.upperBound..<end] == "0" {
+                    desktopReady = true
+                    setDesktopConfigured(true)
+                } else {
+                    error = "Desktop setup stopped. Check the console and try again."
+                }
             }
         } else if !desktopReady, recent.contains("\nUbuntu iOS desktop is ready.\n") {
             desktopReady = true

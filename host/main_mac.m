@@ -415,7 +415,7 @@ static void *timer_thread(void *arg) {
     [NSApp activateIgnoringOtherApps:YES];
 
     [_view layoutSubtreeIfNeeded];
-    hv_winvm_set_display_layer((__bridge void *)_view.metalLayer);
+    hv_winvm_set_display_layer((__bridge void *)_view.metalLayer, 0);
 
     /* Menu bar shortcuts for Windows actions */
     NSMenu *menubar = [[NSMenu alloc] init];
@@ -457,7 +457,7 @@ static void *timer_thread(void *arg) {
 - (void)windowWillClose:(NSNotification *)notification {
     (void)notification;
     [_statusTimer invalidate];
-    hv_winvm_set_display_layer(NULL);
+    hv_winvm_set_display_layer(NULL, 0);
     hv_winvm_stop();
     [NSApp terminate:nil];
 }

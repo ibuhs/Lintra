@@ -2,6 +2,17 @@
 import CryptoKit
 import Foundation
 
+enum DesktopEnvironment: String, CaseIterable {
+    case xfce, gnome
+
+    var title: String {
+        switch self {
+        case .xfce: "Xfce"
+        case .gnome: "Ubuntu Desktop (GNOME)"
+        }
+    }
+}
+
 enum GuestDisk {
     static let directory = URL.applicationSupportDirectory.appending(path: "Ubuntu", directoryHint: .isDirectory)
     static let disk = directory.appending(path: "ubuntu.img")
@@ -18,9 +29,11 @@ enum GuestDisk {
         return files.fileExists(atPath: disk.path) && files.fileExists(atPath: vars.path)
     }
 
-    static let desktopSetupCommand = #"""
-    sudo /bin/sh -c 'm=$(mktemp -d); mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m" && /bin/bash "$m/setup.sh"; r=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$r"'
-    """#
+    static func desktopSetupCommand(for environment: DesktopEnvironment) -> String {
+        #"""
+        sudo /bin/sh -c 'm=$(mktemp -d); mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m" && /bin/bash "$m/setup.sh" \#(environment.rawValue); r=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$r"'
+        """#
+    }
 
     static func prepareDesktopMedia(enabled: Bool) throws {
         guard let template = Bundle.main.url(forResource: "Desktop", withExtension: "iso") else {

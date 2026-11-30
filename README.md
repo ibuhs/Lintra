@@ -7,7 +7,7 @@
 <p align="center"><strong>Ubuntu ARM64 on your iPhone or iPad.</strong></p>
 
 <p align="center">
-  Run Ubuntu 24.04 LTS in a local virtual machine with a full-screen terminal and an optional Xfce desktop.<br>
+  Run Ubuntu 24.04 LTS in a local virtual machine with a full-screen terminal and a choice of Xfce or Ubuntu Desktop (GNOME).<br>
   Both modes use the same Ubuntu disk, files, and account.
 </p>
 
@@ -31,7 +31,7 @@
 - **Install from Canonical.** Ubuntu iOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
 - **Keep your work between boots.** Your disk and UEFI settings stay in the app’s local container. The guest uses VirtIO networking with user-mode NAT.
 - **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. Typing returns you to the latest output. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and a taller keyboard and terminal shortcuts fill the lower half.
-- **Start an Xfce desktop.** The optional graphical session adds a graphical sign-in, file manager, and desktop terminal. Tap to click, drag to move or select, press and hold for right-click, and use two fingers to scroll. The desktop uses the VM's framebuffer and virtual keyboard and tablet.
+- **Start an Ubuntu desktop.** Choose lightweight Xfce or Ubuntu Desktop with GNOME. The graphical session fills the available display with the whole framebuffer. Tap to click, drag to move or select, press and hold for right-click, and use two fingers to scroll.
 - **Enable JIT on the device.** On iOS 27 or later, pair from Developer Mode with a PIN. On iOS 26, import an existing pairing record.
 
 <p align="center">
@@ -55,10 +55,12 @@ Use an ARM64 iPhone or iPad running iOS or iPadOS 26 or later. Install a develop
 ### Start Ubuntu Desktop
 
 1. With Ubuntu stopped, tap **Start Ubuntu Desktop**. On first launch, tap **Open Setup Console** and sign in to Ubuntu.
-2. Tap **Install Xfce**. Keep the app open and connected while Ubuntu downloads and installs the packages from its configured APT repositories. Enter your Ubuntu password if `sudo` prompts for it.
-3. Sign in at the graphical login with the same Ubuntu account. On a half-open iPhone Duo, the desktop sits above the hinge and the keyboard opens below it. The floating **Desktop Options** menu includes the iOS keyboard and the serial console.
+2. Tap **Install Desktop** and choose **Xfce** or **Ubuntu Desktop (GNOME)**. GNOME installs Canonical's `ubuntu-desktop-minimal` packages on the same disk and uses software rendering. Keep the app open and connected while Ubuntu downloads and installs the packages. Enter your Ubuntu password if `sudo` prompts for it.
+3. Sign in at the graphical login with the same Ubuntu account. On a half-open iPhone Duo, the desktop sits above the hinge, with the keyboard and trackpad below. Slide on the trackpad to move the pointer, tap to click, and use two fingers to right-click or scroll. To drag, tap once, then quickly touch again and slide. The floating **Desktop Options** menu includes the iOS keyboard and the serial console.
 
-Future desktop boots go straight to the graphical login. **Start Ubuntu** boots to the terminal. The Xfce packages and your files stay on the same disk when you switch modes.
+Future desktop boots go straight to the graphical login. To add the other environment, open **Desktop Options → Install Desktop Environment**. When both are installed, sign out and choose **Ubuntu on Xorg** or **Xfce Session** from the login screen's session menu. **Start Ubuntu** boots to the terminal. Both environments and your files stay on the same disk.
+
+The display scales the guest framebuffer to fill the screen, including in portrait. GNOME's guest screen lock is disabled with the shared LightDM login.
 
 <p align="center">
   <img src="docs/images/ubuntu-desktop.png" alt="Xfce desktop running in the Ubuntu iOS ARM64 virtual machine" width="640">
@@ -115,7 +117,7 @@ To boot a prepared raw ARM64 disk with the macOS test runner, install `libslirp`
 | **idevice** by Jackson Coxson and contributors | The remote-pairing protocol implementation. | [idevice](https://github.com/jkcoxson/idevice) · [Bundled notice](Resources/idevice-LICENSE.txt) |
 | **LocalDevVPN / StosVPN** by the SideStore Team, with work by Stossy11 and Magesh K | Ubuntu iOS uses LocalDevVPN code for its optional embedded packet tunnel. The external build connects through LocalDevVPN. | [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) · [Source fork](https://github.com/seomin0610/LocalDevVPN) · [Bundled license](Tunnel/LocalDevVPN-LICENSE.txt) |
 | **Canonical Ubuntu and cloud-init** | The Ubuntu Server 24.04 LTS ARM64 guest image and NoCloud first-boot account setup. | [Ubuntu cloud images](https://cloud-images.ubuntu.com/releases/noble/release/) · [cloud-init NoCloud](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html) |
-| **Xfce, LightDM, and X.Org** | The optional guest desktop, graphical login, and framebuffer display. Ubuntu installs them from its package repositories. | [Xfce](https://xfce.org/) · [LightDM](https://github.com/canonical/lightdm) · [X.Org framebuffer driver](https://packages.ubuntu.com/noble/xserver-xorg-video-fbdev) |
+| **Xfce, GNOME, LightDM, and X.Org** | The guest desktop environments, shared graphical login, and framebuffer display. Ubuntu installs them from its package repositories. | [Xfce](https://xfce.org/) · [Ubuntu Desktop Minimal](https://packages.ubuntu.com/noble-updates/arm64/ubuntu-desktop-minimal) · [LightDM](https://github.com/canonical/lightdm) · [X.Org framebuffer driver](https://packages.ubuntu.com/noble/xserver-xorg-video-fbdev) |
 | **TianoCore EDK2 and QEMU** | ArmVirt UEFI firmware staged from the QEMU distribution at build time and format documentation used for image conversion. | [EDK2 ArmVirtPkg](https://github.com/tianocore/edk2/tree/master/ArmVirtPkg) · [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html) |
 | **libslirp, GLib, proxy-libintl, libffi, PCRE2, and zlib** | User-mode networking, its supporting libraries, and compressed QCOW2 cluster decoding. | [libslirp release mirror](https://github.com/utmapp/libslirp/releases/tag/v4.9.1-release-mirror) · [GLib](https://docs.gtk.org/glib/) · [proxy-libintl](https://github.com/frida/proxy-libintl) · [libffi](https://github.com/libffi/libffi) · [PCRE2](https://github.com/PCRE2Project/pcre2) · [zlib](https://zlib.net/) |
 

@@ -5,14 +5,15 @@ import UIKit
 struct TerminalScreen: View {
     let model: UbuntuModel
     var openDesktop: (() -> Void)? = nil
+    var showsDesktopSetup = false
 
     var body: some View {
         TerminalSessionView(
             text: model.console, running: model.running, send: model.send,
             shutdown: model.shutdown, forceStop: model.forceStop,
-            desktopSetup: model.running && model.desktopBoot && !model.desktopReady
+            desktopSetup: model.running && model.desktopBoot && (showsDesktopSetup || !model.desktopReady)
                 ? DesktopSetupControls(canInstall: model.canRunDesktopSetup,
-                                       installing: model.desktopSetupAttempt != nil,
+                                       installing: model.desktopSetupAttempt?.environment,
                                        install: model.runDesktopSetup)
                 : nil,
             openDesktop: openDesktop
@@ -23,8 +24,8 @@ struct TerminalScreen: View {
 
 struct DesktopSetupControls {
     let canInstall: Bool
-    let installing: Bool
-    let install: () -> Void
+    let installing: DesktopEnvironment?
+    let install: (DesktopEnvironment) -> Void
 }
 
 struct TerminalSessionView: View {
@@ -152,19 +153,24 @@ struct TerminalSessionView: View {
     private func desktopSetupBanner(_ setup: DesktopSetupControls) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(setup.installing ? "Installing Xfce…" : "Desktop setup")
+                Text(setup.installing.map { "Installing \($0.title)…" } ?? "Desktop setup")
                     .font(.subheadline.weight(.semibold))
-                if !setup.installing {
-                    Text(setup.canInstall ? "Install Xfce on this Ubuntu disk." : "Sign in to Ubuntu to continue.")
+                    .lineLimit(1)
+                if setup.installing == nil {
+                    Text(setup.canInstall ? "Choose a desktop environment." : "Sign in to Ubuntu to continue.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
-            if setup.installing {
+            if setup.installing != nil {
                 ProgressView()
             } else {
-                Button("Install Xfce", action: setup.install)
+                Menu("Install Desktop") {
+                    ForEach(DesktopEnvironment.allCases, id: \.self) { environment in
+                        Button(environment.title) { setup.install(environment) }
+                    }
+                }
                     .buttonStyle(.glassProminent)
                     .disabled(!setup.canInstall)
             }
@@ -196,8 +202,12 @@ struct TerminalSessionView: View {
                             Button("Open Desktop", systemImage: "desktopcomputer", action: openDesktop)
                         }
                         if desktopSetup != nil {
-                            Button("Enter Setup Command", systemImage: "text.cursor") {
-                                typeInConsole(GuestDisk.desktopSetupCommand)
+                            Menu("Enter Setup Command", systemImage: "text.cursor") {
+                                ForEach(DesktopEnvironment.allCases, id: \.self) { environment in
+                                    Button(environment.title) {
+                                        typeInConsole(GuestDisk.desktopSetupCommand(for: environment))
+                                    }
+                                }
                             }
                         }
                         Divider()

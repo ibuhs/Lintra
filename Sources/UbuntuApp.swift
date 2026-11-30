@@ -80,13 +80,21 @@ private struct UbuntuHome: View {
         .fullScreenCover(isPresented: $sessionPresented) {
             Group {
                 if showsDesktop {
-                    DesktopScreen(model: model) { openConsole(returnsToDesktop: !model.desktopReady) }
+                    DesktopScreen(model: model, openConsole: { openConsole() }) {
+                        openConsole(returnsToDesktop: true)
+                    }
                 } else {
-                    TerminalScreen(model: model, openDesktop: model.desktopBoot && model.running ? openDesktop : nil)
+                    TerminalScreen(model: model, openDesktop: model.desktopBoot && model.running ? openDesktop : nil,
+                                   showsDesktopSetup: returnsToDesktopAfterSetup)
                 }
             }
             .onChange(of: model.desktopReady) { _, ready in
                 if ready && returnsToDesktopAfterSetup { openDesktop() }
+            }
+            .onChange(of: model.desktopSetupAttempt) { attempt, current in
+                if attempt != nil && current == nil && model.desktopReady && model.error == nil && returnsToDesktopAfterSetup {
+                    openDesktop()
+                }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in

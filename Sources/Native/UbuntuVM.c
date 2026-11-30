@@ -118,7 +118,7 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
     return true;
 }
 
-void ubuntu_set_display_layer(void *layer) { hv_winvm_set_display_layer(layer); }
+void ubuntu_set_display_layer(void *layer) { hv_winvm_set_display_layer(layer, 1); }
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return hv_winvm_display_size(width, height) == 0; }
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {
     if (atomic_load(&running)) hv_winvm_key_hid(usage, pressed);
