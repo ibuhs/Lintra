@@ -1,0 +1,815 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		066355DEAC042591364A86C6 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44FE6856E8DF97C7A88ED47E /* ImageIO.framework */; };
+		077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */ = {isa = PBXBuildFile; fileRef = 28F589EBAF88D99B83BF4275 /* Firmware */; };
+		0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D25F51A4CD48D3D2082A69E /* Assets.xcassets */; };
+		1811B88A490B6FBB6808475B /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = C0B76AECC211848DAFB4681C /* Seed.iso */; };
+		2576EC3D8107EB2713D21122 /* LocalPairingListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */; };
+		28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */; };
+		2957993188DB23324CE4DAB2 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */; };
+		2F3A9334BC5DFFFCDA1089C3 /* LocalDevVPN-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0ACABBDE2E4103AB7D8E6EBC /* LocalDevVPN-LICENSE.txt */; };
+		382B78060937465352628F5B /* TerminalScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93A1EB579BCF4CA4B88F24AD /* TerminalScreen.swift */; };
+		382DC9AFB9AD03B67F385B5E /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = C3FF2E02B2AF132BB049F45E /* libz.tbd */; };
+		3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 81825CF298CF2F6D5C5AD99F /* LICENSE */; };
+		402489957B9294FBCEF1DF84 /* StikJIT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */; };
+		46F195B6306C928DBBE59930 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4CF1E44A5148E9189B8AF8 /* PacketTunnelProvider.swift */; };
+		481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */; };
+		539E84F7B1BB75CB6676BB87 /* SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A6EF977439DB858B3F911DB /* SystemConfiguration.framework */; };
+		5686CD573399869E22C4CC53 /* UbuntuiOSJITHelper.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		57E8B7EE9157441F7AB80D83 /* StikJIT.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8517B9E10304BAF56B480838 /* StikJIT.xcframework */; };
+		65278F7A91EA736C9667E013 /* CloudImage.c in Sources */ = {isa = PBXBuildFile; fileRef = 70C63CBF891B9944A3187FB0 /* CloudImage.c */; };
+		68CD5AFA88AFF5EED5B65DC4 /* UbuntuiOSTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4E791CE01F7FAE558D3A8D8C /* UbuntuiOSTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6FFC6A6016DDC5D649438681 /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 4836504C9E25FAEBE25B937B /* henge-jit.js */; };
+		75335A88919CDC723929D33B /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72456E6B0C66471586BE5712 /* JITService.swift */; };
+		77771ACFAE055113A41FD530 /* UbuntuVM.c in Sources */ = {isa = PBXBuildFile; fileRef = 1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */; };
+		82AE00CF93B54D391A4FF1FE /* JITExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3863C903484478BECB0DC228 /* JITExtension.swift */; };
+		8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8662EDB7134A8D9573A8C22F /* GuestPassword.swift */; };
+		89A61CE70C0C8F55FD1D3FDD /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3D815CAFC84A8336812BB77A /* CoreGraphics.framework */; };
+		8C554090A55799221ABA2FE1 /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72456E6B0C66471586BE5712 /* JITService.swift */; };
+		8D28CC77AC254EAE4B383FAD /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EFD6DF0E25101883E12A68A7 /* Security.framework */; };
+		8D5C0E7798F6C9AAF2771AF1 /* LocalDevicePairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 066649CD894C01F45B11BDD7 /* LocalDevicePairing.swift */; };
+		910F4456D613D676D1D2C1B1 /* CIDRValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C19CC2CE784ADEA07417140F /* CIDRValidator.swift */; };
+		9FACFE1DDF3027459ED91391 /* idevice-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */; };
+		A33B1E49A787F7522B40D3C5 /* UbuntuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F2E874BADA3E94F097AE5C /* UbuntuModel.swift */; };
+		A6FE0838607695009DFD81FB /* winios_brk.S in Sources */ = {isa = PBXBuildFile; fileRef = 9219BCA611D54CC730BFBB5D /* winios_brk.S */; };
+		A91BE7D8B998C42981C47B25 /* StikJIT.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 8517B9E10304BAF56B480838 /* StikJIT.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A9C12A52485ADB5D03AEBCB5 /* winios_jit.c in Sources */ = {isa = PBXBuildFile; fileRef = 34EB494F4300A1A328801317 /* winios_jit.c */; };
+		B3C1D048E8332B093C3043CA /* LocalTunnel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */; };
+		CC3D716EA8146B9366E9DDCB /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3405C85821F4AEB00C461419 /* QuartzCore.framework */; };
+		CDBFB238385EB52F9821C190 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8892C027E15D1F6B4F76C166 /* Constants.swift */; };
+		D24CA1E8FCD3E2149FE956E0 /* CFNetwork.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6DFABC845592A53A9B86FB64 /* CFNetwork.framework */; };
+		E67121D639160CB77FEBE0CA /* UbuntuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9139D98989306AD0313003F5 /* UbuntuApp.swift */; };
+		E89A20BF584A6F3B748D04B6 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AD30067C39E1764D7E7830A4 /* Metal.framework */; };
+		F1C6639E314320E550A7EDF4 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBEB543DB1C3F9474104C45F /* AVFoundation.framework */; };
+		F228718BFD9EFC0E341BA122 /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 4836504C9E25FAEBE25B937B /* henge-jit.js */; };
+		F69AB0B6459657783392A593 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D371720D7D155651FB61C4B /* AudioToolbox.framework */; };
+		F6B791FFD6CE42536E498C14 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */; };
+		FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1393C82E6EF7BD151AE5F400 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F49C8112227FEB7AA646AD75 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6EE95EFFCA62AB259DC3413D;
+			remoteInfo = UbuntuiOSTunnel;
+		};
+		B8F764F6AE34FA53B9E1DF88 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F49C8112227FEB7AA646AD75 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 93D971B734DDE1AFCD1F3E7D;
+			remoteInfo = UbuntuiOSJITHelper;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		216611A135009C1CDE4E8B86 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				A91BE7D8B998C42981C47B25 /* StikJIT.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9DA915C4CDC3034A1975D651 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				5686CD573399869E22C4CC53 /* UbuntuiOSJITHelper.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2EB6D2471DCAD48228CED5F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				68CD5AFA88AFF5EED5B65DC4 /* UbuntuiOSTunnel.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		066649CD894C01F45B11BDD7 /* LocalDevicePairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDevicePairing.swift; sourceTree = "<group>"; };
+		0ACABBDE2E4103AB7D8E6EBC /* LocalDevVPN-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LocalDevVPN-LICENSE.txt"; sourceTree = "<group>"; };
+		1D25F51A4CD48D3D2082A69E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = UbuntuVM.c; sourceTree = "<group>"; };
+		28F589EBAF88D99B83BF4275 /* Firmware */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Firmware; path = Resources/Firmware; sourceTree = SOURCE_ROOT; };
+		2D7DBEC74EE0FDCE3C5A8C67 /* UbuntuNative.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UbuntuNative.h; sourceTree = "<group>"; };
+		3405C85821F4AEB00C461419 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		34EB494F4300A1A328801317 /* winios_jit.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = winios_jit.c; sourceTree = "<group>"; };
+		3863C903484478BECB0DC228 /* JITExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITExtension.swift; sourceTree = "<group>"; };
+		3D815CAFC84A8336812BB77A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		44FE6856E8DF97C7A88ED47E /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
+		4836504C9E25FAEBE25B937B /* henge-jit.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "henge-jit.js"; sourceTree = "<group>"; };
+		4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestDisk.swift; sourceTree = "<group>"; };
+		4E791CE01F7FAE558D3A8D8C /* UbuntuiOSTunnel.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = UbuntuiOSTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITHelperSession.swift; sourceTree = "<group>"; };
+		57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPairingListener.swift; sourceTree = "<group>"; };
+		6A6EF977439DB858B3F911DB /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
+		6DFABC845592A53A9B86FB64 /* CFNetwork.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CFNetwork.framework; path = System/Library/Frameworks/CFNetwork.framework; sourceTree = SDKROOT; };
+		70C63CBF891B9944A3187FB0 /* CloudImage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CloudImage.c; sourceTree = "<group>"; };
+		72456E6B0C66471586BE5712 /* JITService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITService.swift; sourceTree = "<group>"; };
+		73F2E874BADA3E94F097AE5C /* UbuntuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuModel.swift; sourceTree = "<group>"; };
+		77F0817D84E23F6750697D2A /* winios_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = winios_jit.h; sourceTree = "<group>"; };
+		7D371720D7D155651FB61C4B /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+		7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "StikJIT-LICENSE.txt"; sourceTree = "<group>"; };
+		7E3F0ACF443FC076060D0235 /* ubuntuiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ubuntuiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		81825CF298CF2F6D5C5AD99F /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
+		8517B9E10304BAF56B480838 /* StikJIT.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = StikJIT.xcframework; path = ios/deps/StikJIT.xcframework; sourceTree = "<group>"; };
+		8662EDB7134A8D9573A8C22F /* GuestPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestPassword.swift; sourceTree = "<group>"; };
+		8892C027E15D1F6B4F76C166 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		9139D98989306AD0313003F5 /* UbuntuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuApp.swift; sourceTree = "<group>"; };
+		9219BCA611D54CC730BFBB5D /* winios_brk.S */ = {isa = PBXFileReference; path = winios_brk.S; sourceTree = "<group>"; };
+		93A1EB579BCF4CA4B88F24AD /* TerminalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalScreen.swift; sourceTree = "<group>"; };
+		A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "idevice-LICENSE.txt"; sourceTree = "<group>"; };
+		A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
+		AD30067C39E1764D7E7830A4 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		BF4CF1E44A5148E9189B8AF8 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
+		C0B76AECC211848DAFB4681C /* Seed.iso */ = {isa = PBXFileReference; path = Seed.iso; sourceTree = "<group>"; };
+		C19CC2CE784ADEA07417140F /* CIDRValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CIDRValidator.swift; sourceTree = "<group>"; };
+		C3FF2E02B2AF132BB049F45E /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = UbuntuiOSJITHelper.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTunnel.swift; sourceTree = "<group>"; };
+		EFD6DF0E25101883E12A68A7 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
+		FBEB543DB1C3F9474104C45F /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6CDED5DE64EB887E6A2F1308 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				57E8B7EE9157441F7AB80D83 /* StikJIT.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B947505696072C08E4CE909F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2957993188DB23324CE4DAB2 /* NetworkExtension.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD5F8C4348A98609328D3DEB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D28CC77AC254EAE4B383FAD /* Security.framework in Frameworks */,
+				539E84F7B1BB75CB6676BB87 /* SystemConfiguration.framework in Frameworks */,
+				D24CA1E8FCD3E2149FE956E0 /* CFNetwork.framework in Frameworks */,
+				382DC9AFB9AD03B67F385B5E /* libz.tbd in Frameworks */,
+				F69AB0B6459657783392A593 /* AudioToolbox.framework in Frameworks */,
+				F1C6639E314320E550A7EDF4 /* AVFoundation.framework in Frameworks */,
+				E89A20BF584A6F3B748D04B6 /* Metal.framework in Frameworks */,
+				CC3D716EA8146B9366E9DDCB /* QuartzCore.framework in Frameworks */,
+				89A61CE70C0C8F55FD1D3FDD /* CoreGraphics.framework in Frameworks */,
+				066355DEAC042591364A86C6 /* ImageIO.framework in Frameworks */,
+				F6B791FFD6CE42536E498C14 /* NetworkExtension.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		111BA0214856FA61EE0E55C6 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				4836504C9E25FAEBE25B937B /* henge-jit.js */,
+				A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */,
+				C0B76AECC211848DAFB4681C /* Seed.iso */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		583DAFF7E1CD202021846ED9 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				72456E6B0C66471586BE5712 /* JITService.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		69236C2806AC641F26F98A1B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				7D371720D7D155651FB61C4B /* AudioToolbox.framework */,
+				FBEB543DB1C3F9474104C45F /* AVFoundation.framework */,
+				6DFABC845592A53A9B86FB64 /* CFNetwork.framework */,
+				3D815CAFC84A8336812BB77A /* CoreGraphics.framework */,
+				44FE6856E8DF97C7A88ED47E /* ImageIO.framework */,
+				C3FF2E02B2AF132BB049F45E /* libz.tbd */,
+				AD30067C39E1764D7E7830A4 /* Metal.framework */,
+				A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */,
+				3405C85821F4AEB00C461419 /* QuartzCore.framework */,
+				EFD6DF0E25101883E12A68A7 /* Security.framework */,
+				8517B9E10304BAF56B480838 /* StikJIT.xcframework */,
+				6A6EF977439DB858B3F911DB /* SystemConfiguration.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8C3B7539956DCB8F2F585124 /* JITHelper */ = {
+			isa = PBXGroup;
+			children = (
+				3863C903484478BECB0DC228 /* JITExtension.swift */,
+				7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */,
+			);
+			path = JITHelper;
+			sourceTree = "<group>";
+		};
+		9806BB780F089082AA7D838D /* Native */ = {
+			isa = PBXGroup;
+			children = (
+				70C63CBF891B9944A3187FB0 /* CloudImage.c */,
+				2D7DBEC74EE0FDCE3C5A8C67 /* UbuntuNative.h */,
+				1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */,
+				9219BCA611D54CC730BFBB5D /* winios_brk.S */,
+				34EB494F4300A1A328801317 /* winios_jit.c */,
+				77F0817D84E23F6750697D2A /* winios_jit.h */,
+			);
+			path = Native;
+			sourceTree = "<group>";
+		};
+		A2F15A1413F4CF410AA0775D /* Tunnel */ = {
+			isa = PBXGroup;
+			children = (
+				C19CC2CE784ADEA07417140F /* CIDRValidator.swift */,
+				8892C027E15D1F6B4F76C166 /* Constants.swift */,
+				0ACABBDE2E4103AB7D8E6EBC /* LocalDevVPN-LICENSE.txt */,
+				BF4CF1E44A5148E9189B8AF8 /* PacketTunnelProvider.swift */,
+			);
+			path = Tunnel;
+			sourceTree = "<group>";
+		};
+		BE95E8451F43FEC096DFC140 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1D25F51A4CD48D3D2082A69E /* Assets.xcassets */,
+				4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */,
+				8662EDB7134A8D9573A8C22F /* GuestPassword.swift */,
+				544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */,
+				066649CD894C01F45B11BDD7 /* LocalDevicePairing.swift */,
+				57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */,
+				D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */,
+				93A1EB579BCF4CA4B88F24AD /* TerminalScreen.swift */,
+				9139D98989306AD0313003F5 /* UbuntuApp.swift */,
+				73F2E874BADA3E94F097AE5C /* UbuntuModel.swift */,
+				9806BB780F089082AA7D838D /* Native */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C4A800471D2D2FF7D2276AA6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7E3F0ACF443FC076060D0235 /* ubuntuiOS.app */,
+				C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */,
+				4E791CE01F7FAE558D3A8D8C /* UbuntuiOSTunnel.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C62CC05EAD01F5C543E0FACE = {
+			isa = PBXGroup;
+			children = (
+				28F589EBAF88D99B83BF4275 /* Firmware */,
+				81825CF298CF2F6D5C5AD99F /* LICENSE */,
+				F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */,
+				8C3B7539956DCB8F2F585124 /* JITHelper */,
+				111BA0214856FA61EE0E55C6 /* Resources */,
+				583DAFF7E1CD202021846ED9 /* Shared */,
+				BE95E8451F43FEC096DFC140 /* Sources */,
+				A2F15A1413F4CF410AA0775D /* Tunnel */,
+				69236C2806AC641F26F98A1B /* Frameworks */,
+				C4A800471D2D2FF7D2276AA6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1ED5F07ABA5A10CCD0DCBABB /* ubuntuiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1CF6617B6D6037F88D97D8C5 /* Build configuration list for PBXNativeTarget "ubuntuiOS" */;
+			buildPhases = (
+				510ECD70B979BB32F8D078E9 /* Sources */,
+				26B7551797DD817C9B233B76 /* Resources */,
+				DD5F8C4348A98609328D3DEB /* Frameworks */,
+				B2EB6D2471DCAD48228CED5F /* Embed Foundation Extensions */,
+				9DA915C4CDC3034A1975D651 /* Embed ExtensionKit Extensions */,
+				216611A135009C1CDE4E8B86 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F563E135CA4A32C34306EFE8 /* PBXTargetDependency */,
+				3DE23CC7AA8E52CC50C4F5E8 /* PBXTargetDependency */,
+			);
+			name = ubuntuiOS;
+			packageProductDependencies = (
+			);
+			productName = ubuntuiOS;
+			productReference = 7E3F0ACF443FC076060D0235 /* ubuntuiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6EE95EFFCA62AB259DC3413D /* UbuntuiOSTunnel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CBB89EF0A68CF9068B7EA184 /* Build configuration list for PBXNativeTarget "UbuntuiOSTunnel" */;
+			buildPhases = (
+				C3A207A0637C1FDA5ECD8108 /* Sources */,
+				094D10E0B0ED932211028D94 /* Resources */,
+				B947505696072C08E4CE909F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = UbuntuiOSTunnel;
+			packageProductDependencies = (
+			);
+			productName = UbuntuiOSTunnel;
+			productReference = 4E791CE01F7FAE558D3A8D8C /* UbuntuiOSTunnel.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		93D971B734DDE1AFCD1F3E7D /* UbuntuiOSJITHelper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 29DD113B93E96D9E02B4E798 /* Build configuration list for PBXNativeTarget "UbuntuiOSJITHelper" */;
+			buildPhases = (
+				034E3BFAA3E52E41CAC1ADDC /* Sources */,
+				4A49C739FB7B45106D195BBF /* Resources */,
+				6CDED5DE64EB887E6A2F1308 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = UbuntuiOSJITHelper;
+			packageProductDependencies = (
+			);
+			productName = UbuntuiOSJITHelper;
+			productReference = C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F49C8112227FEB7AA646AD75 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					1ED5F07ABA5A10CCD0DCBABB = {
+						ProvisioningStyle = Automatic;
+					};
+					6EE95EFFCA62AB259DC3413D = {
+						ProvisioningStyle = Automatic;
+					};
+					93D971B734DDE1AFCD1F3E7D = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = B9286AF9DC7EA92B94C140E0 /* Build configuration list for PBXProject "ubuntuiOSLocal" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C62CC05EAD01F5C543E0FACE;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C4A800471D2D2FF7D2276AA6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1ED5F07ABA5A10CCD0DCBABB /* ubuntuiOS */,
+				93D971B734DDE1AFCD1F3E7D /* UbuntuiOSJITHelper */,
+				6EE95EFFCA62AB259DC3413D /* UbuntuiOSTunnel */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		094D10E0B0ED932211028D94 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2F3A9334BC5DFFFCDA1089C3 /* LocalDevVPN-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		26B7551797DD817C9B233B76 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */,
+				077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */,
+				3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */,
+				1811B88A490B6FBB6808475B /* Seed.iso in Resources */,
+				481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */,
+				6FFC6A6016DDC5D649438681 /* henge-jit.js in Resources */,
+				9FACFE1DDF3027459ED91391 /* idevice-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4A49C739FB7B45106D195BBF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				402489957B9294FBCEF1DF84 /* StikJIT-LICENSE.txt in Resources */,
+				F228718BFD9EFC0E341BA122 /* henge-jit.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		034E3BFAA3E52E41CAC1ADDC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				82AE00CF93B54D391A4FF1FE /* JITExtension.swift in Sources */,
+				8C554090A55799221ABA2FE1 /* JITService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		510ECD70B979BB32F8D078E9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				65278F7A91EA736C9667E013 /* CloudImage.c in Sources */,
+				FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */,
+				8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */,
+				28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */,
+				75335A88919CDC723929D33B /* JITService.swift in Sources */,
+				8D5C0E7798F6C9AAF2771AF1 /* LocalDevicePairing.swift in Sources */,
+				2576EC3D8107EB2713D21122 /* LocalPairingListener.swift in Sources */,
+				B3C1D048E8332B093C3043CA /* LocalTunnel.swift in Sources */,
+				382B78060937465352628F5B /* TerminalScreen.swift in Sources */,
+				E67121D639160CB77FEBE0CA /* UbuntuApp.swift in Sources */,
+				A33B1E49A787F7522B40D3C5 /* UbuntuModel.swift in Sources */,
+				77771ACFAE055113A41FD530 /* UbuntuVM.c in Sources */,
+				A6FE0838607695009DFD81FB /* winios_brk.S in Sources */,
+				A9C12A52485ADB5D03AEBCB5 /* winios_jit.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3A207A0637C1FDA5ECD8108 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				910F4456D613D676D1D2C1B1 /* CIDRValidator.swift in Sources */,
+				CDBFB238385EB52F9821C190 /* Constants.swift in Sources */,
+				46F195B6306C928DBBE59930 /* PacketTunnelProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3DE23CC7AA8E52CC50C4F5E8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6EE95EFFCA62AB259DC3413D /* UbuntuiOSTunnel */;
+			targetProxy = 1393C82E6EF7BD151AE5F400 /* PBXContainerItemProxy */;
+		};
+		F563E135CA4A32C34306EFE8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 93D971B734DDE1AFCD1F3E7D /* UbuntuiOSJITHelper */;
+			targetProxy = B8F764F6AE34FA53B9E1DF88 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		090B8C6686CE641DA43C2EF1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ios/AppLocal.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				EX_ENABLE_EXTENSION_POINT_GENERATION = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"ios/deps\"",
+				);
+				HEADER_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/core",
+					"$(PROJECT_DIR)/devices",
+					"$(PROJECT_DIR)/host",
+				);
+				INFOPLIST_FILE = "ios/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(PROJECT_DIR)/build/ios",
+					"$(PROJECT_DIR)/ios/deps/lib",
+					"$(PROJECT_DIR)/ios/deps/idevice",
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UBUNTUIOS_EMBEDDED_VPN";
+				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/ios/deps/idevice";
+				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Sources/Native/UbuntuNative.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		177631646F05E266024CA21E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ios/Tunnel.entitlements;
+				INFOPLIST_FILE = "ios/Tunnel-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID).Tunnel";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		71D82B966C74C68F1EBACF88 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ios/AppLocal.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				EX_ENABLE_EXTENSION_POINT_GENERATION = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"ios/deps\"",
+				);
+				HEADER_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/core",
+					"$(PROJECT_DIR)/devices",
+					"$(PROJECT_DIR)/host",
+				);
+				INFOPLIST_FILE = "ios/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(PROJECT_DIR)/build/ios",
+					"$(PROJECT_DIR)/ios/deps/lib",
+					"$(PROJECT_DIR)/ios/deps/idevice",
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UBUNTUIOS_EMBEDDED_VPN";
+				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/ios/deps/idevice";
+				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Sources/Native/UbuntuNative.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		82D8D8CA81FCC8E1DF936D0A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.1;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
+			};
+			name = Release;
+		};
+		9581649748B708B018772EA7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ios/Tunnel.entitlements;
+				INFOPLIST_FILE = "ios/Tunnel-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID).Tunnel";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A436F8B664725FEFBB91AFD8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"ios/deps\"",
+				);
+				INFOPLIST_FILE = "ios/JITHelper-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID).JITHelper";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A63E1CFD071C38A72F01E578 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"ios/deps\"",
+				);
+				INFOPLIST_FILE = "ios/JITHelper-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID).JITHelper";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B2E80AA4BCF4115C8EAC64B0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.1;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1CF6617B6D6037F88D97D8C5 /* Build configuration list for PBXNativeTarget "ubuntuiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				090B8C6686CE641DA43C2EF1 /* Debug */,
+				71D82B966C74C68F1EBACF88 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		29DD113B93E96D9E02B4E798 /* Build configuration list for PBXNativeTarget "UbuntuiOSJITHelper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A63E1CFD071C38A72F01E578 /* Debug */,
+				A436F8B664725FEFBB91AFD8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B9286AF9DC7EA92B94C140E0 /* Build configuration list for PBXProject "ubuntuiOSLocal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B2E80AA4BCF4115C8EAC64B0 /* Debug */,
+				82D8D8CA81FCC8E1DF936D0A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CBB89EF0A68CF9068B7EA184 /* Build configuration list for PBXNativeTarget "UbuntuiOSTunnel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				177631646F05E266024CA21E /* Debug */,
+				9581649748B708B018772EA7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F49C8112227FEB7AA646AD75 /* Project object */;
+}

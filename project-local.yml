@@ -1,0 +1,39 @@
+name: ubuntuiOSLocal
+include: project.yml
+
+targets:
+  ubuntuiOS:
+    entitlements:
+      path: ios/AppLocal.entitlements
+      properties:
+        get-task-allow: true
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) UBUNTUIOS_EMBEDDED_VPN
+    dependencies:
+      - target: UbuntuiOSTunnel
+        embed: true
+      - sdk: NetworkExtension.framework
+
+  UbuntuiOSTunnel:
+    type: app-extension
+    platform: iOS
+    sources: [Tunnel]
+    info:
+      path: ios/Tunnel-Info.plist
+      properties:
+        CFBundleDisplayName: ubuntuiOS Local Tunnel
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: ios/Tunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(UBUNTUIOS_BUNDLE_ID).Tunnel
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - sdk: NetworkExtension.framework

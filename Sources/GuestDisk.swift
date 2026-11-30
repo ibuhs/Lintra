@@ -97,22 +97,29 @@ enum GuestDisk {
             result = Result {
                 let input = try FileHandle(forReadingFrom: source)
                 defer { try? input.close() }
-                guard let data = try input.read(upToCount: 1_048_577), data.count <= 1_048_576,
-                      let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-                      plist["HostID"] != nil else {
+                guard let data = try input.read(upToCount: 1_048_577) else {
                     throw SetupError.message("Choose the pairing record for this device.")
                 }
-                try FileManager.default.createDirectory(at: pairing.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: pairing, options: [.atomic, .completeFileProtection])
-                var privateRecord = pairing
-                var values = URLResourceValues()
-                values.isExcludedFromBackup = true
-                try privateRecord.setResourceValues(values)
+                try savePairing(data)
             }
         }
         if let coordinationError { throw coordinationError }
         guard let result else { throw CocoaError(.fileReadUnknown) }
         try result.get()
+    }
+
+    static func savePairing(_ data: Data) throws {
+        guard !data.isEmpty, data.count <= 1_048_576,
+              let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              !plist.isEmpty else {
+            throw SetupError.message("Choose the pairing record for this device.")
+        }
+        try FileManager.default.createDirectory(at: pairing.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: pairing, options: [.atomic, .completeFileProtection])
+        var privateRecord = pairing
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try privateRecord.setResourceValues(values)
     }
 
     private static func verifyResponse(_ response: URLResponse) throws {

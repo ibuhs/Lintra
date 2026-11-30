@@ -46,5 +46,17 @@ if [[ ! -f ios/deps/StikJIT.xcframework/ios-arm64/StikJIT.framework/StikJIT ]]; 
         work/StikJIT.xcframework.zip | shasum -a 256 -c
     ditto -x -k work/StikJIT.xcframework.zip ios/deps
 fi
+if [[ ! -f ios/deps/idevice/libidevice_ffi.a || ! -f ios/deps/idevice/module.modulemap ]]; then
+    curl --fail --location --retry 3 --output work/stikjit-source.tar.gz \
+        https://codeload.github.com/StikDebug/StikJIT/tar.gz/refs/tags/2.0.1
+    printf '%s  %s\n' 7fb76ab01cc9ba11ba4df900910781bb3bf1f26dc8255e767bd8b3fb203c6bf5 \
+        work/stikjit-source.tar.gz | shasum -a 256 -c
+    mkdir -p ios/deps/idevice
+    tar -xzf work/stikjit-source.tar.gz -C ios/deps/idevice --strip-components 2 \
+        StikJIT-2.0.1/idevice/idevice.h \
+        StikJIT-2.0.1/idevice/libidevice_ffi.a \
+        StikJIT-2.0.1/idevice/module.modulemap
+fi
 make ios-lib
 xcodegen generate --spec project.yml
+xcodegen generate --spec project-local.yml

@@ -7,8 +7,8 @@ settings:
     UBUNTUIOS_BUNDLE_ID: com.kc.ibuhs.ubuntuios
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '1.0'
-    CURRENT_PROJECT_VERSION: '1'
+    MARKETING_VERSION: '1.1'
+    CURRENT_PROJECT_VERSION: '2'
     CODE_SIGN_STYLE: Automatic
 
 targets:
@@ -19,6 +19,8 @@ targets:
       - path: Sources
       - path: Shared
       - path: Resources/henge-jit.js
+        buildPhase: resources
+      - path: Resources/idevice-LICENSE.txt
         buildPhase: resources
       - path: LICENSE
         buildPhase: resources
@@ -48,7 +50,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: ubuntuiOS uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
-        NSBonjourServices: [_remotepairing._tcp]
+        NSBonjourServices: [_remotepairing._tcp, _remotepairing-pairable-host._tcp]
+        BGTaskSchedulerPermittedIdentifiers: [$(UBUNTUIOS_BUNDLE_ID).pairing]
+        UIBackgroundModes: [processing]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
     entitlements:
@@ -68,7 +72,9 @@ targets:
         LIBRARY_SEARCH_PATHS[sdk=iphoneos*]:
           - $(PROJECT_DIR)/build/ios
           - $(PROJECT_DIR)/ios/deps/lib
-        OTHER_LDFLAGS[sdk=iphoneos*]: '$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv'
+          - $(PROJECT_DIR)/ios/deps/idevice
+        SWIFT_INCLUDE_PATHS[sdk=iphoneos*]: $(PROJECT_DIR)/ios/deps/idevice
+        OTHER_LDFLAGS[sdk=iphoneos*]: '$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi'
     dependencies:
       - target: UbuntuiOSJITHelper
         embed: true
@@ -76,6 +82,9 @@ targets:
         link: false
         embed: true
         codeSign: true
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: CFNetwork.framework
       - sdk: libz.tbd
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework

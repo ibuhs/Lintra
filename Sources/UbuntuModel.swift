@@ -16,8 +16,15 @@ final class UbuntuModel {
     private var jitTask: Task<Void, Never>?
     private var terminal = ConsoleBuffer()
     private var observing = false
+    private var triedSavedPairing = false
 
-    var busy: Bool { diskTask != nil || jitTask != nil }
+    var busy: Bool {
+        #if targetEnvironment(simulator)
+        return diskTask != nil || jitTask != nil
+        #else
+        return diskTask != nil || jitTask != nil || LocalDevicePairing.shared.isRunning
+        #endif
+    }
     var canStart: Bool { installed && jitReady && !running && !busy }
     var installing: Bool { diskTask != nil }
 
@@ -95,16 +102,43 @@ final class UbuntuModel {
         guard !busy else { return }
         activity = "Importing the pairing record…"
         jitTask = Task {
-            defer { jitTask = nil; activity = nil }
+            defer {
+                jitTask = nil
+                activity = nil
+                enableSavedPairingIfActive()
+            }
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try GuestDisk.importPairing(url)
                 }.value
                 hasPairing = true
+                triedSavedPairing = false
             } catch {
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    func pairThisDevice() {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 27.0, *), !busy, !running else { return }
+        error = nil
+        LocalDevicePairing.shared.start { [weak self] data in
+            guard let self else { return }
+            try GuestDisk.savePairing(data)
+            self.hasPairing = true
+            self.triedSavedPairing = false
+            Task { self.enableSavedPairingIfActive() }
+        }
+        #endif
+    }
+
+    func enableSavedPairingIfActive() {
+        #if !targetEnvironment(simulator)
+        guard hasPairing, !triedSavedPairing,
+              UIApplication.shared.applicationState == .active else { return }
+        enableJIT()
+        #endif
     }
 
     func enableJIT() {
@@ -112,6 +146,8 @@ final class UbuntuModel {
         #if targetEnvironment(simulator)
         error = String(cString: ubuntu_jit_status())
         #else
+        triedSavedPairing = hasPairing
+        LocalDevicePairing.shared.clearStatus()
         activity = "Connecting to this device…"
         jitTask = Task {
             defer { jitTask = nil; activity = nil }
@@ -119,7 +155,13 @@ final class UbuntuModel {
                 if ubuntu_debugger_attached() {
                     guard ubuntu_enable_jit() else { throw SetupError.message(String(cString: ubuntu_jit_status())) }
                 } else {
-                    guard hasPairing else { throw SetupError.message("Import this device’s pairing record or attach with StikDebug.") }
+                    guard hasPairing else {
+                        throw SetupError.message("Pair this device, import a pairing record, or attach with StikDebug.")
+                    }
+                    #if UBUNTUIOS_EMBEDDED_VPN
+                    activity = "Connecting the local VPN…"
+                    try await LocalTunnel.connect()
+                    #endif
                     let session = try await JITHelperSession(pairingData: Data(contentsOf: GuestDisk.pairing)) { status in
                         self.activity = status
                     }

@@ -7,12 +7,19 @@ struct UbuntuApp: App {
     @State private var model = UbuntuModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        #if !targetEnvironment(simulator)
+        _ = LocalDevicePairing.shared
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             UbuntuHome(model: model)
                 .task { await model.observeVM() }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { model.enableSavedPairingIfActive() }
             if phase == .background { model.checkpoint() }
         }
     }
@@ -28,7 +35,12 @@ private struct UbuntuHome: View {
     @State private var terminalSheet = false
     @State private var fileSelection: FileSelection = .disk
     @State private var importing = false
+    #if !targetEnvironment(simulator)
+    @ObservedObject private var pairing = LocalDevicePairing.shared
+    #endif
+    #if !UBUNTUIOS_EMBEDDED_VPN
     @State private var awaitingVPN = false
+    #endif
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -55,11 +67,13 @@ private struct UbuntuHome: View {
             }
         }
         .tint(.primary)
+        #if !UBUNTUIOS_EMBEDDED_VPN
         .onOpenURL { url in
             guard url.scheme == "ubuntuios", awaitingVPN else { return }
             awaitingVPN = false
             model.enableJIT()
         }
+        #endif
         .sheet(isPresented: $installSheet) { InstallSheet { model.install(password: $0) } }
         .fullScreenCover(isPresented: $terminalSheet) { TerminalScreen(model: model) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in
@@ -122,6 +136,7 @@ private struct UbuntuHome: View {
                 if !model.jitReady { Text("Enable JIT to start Ubuntu.").font(.footnote).foregroundStyle(.secondary) }
             } else {
                 primaryButton("Install Ubuntu", symbol: "arrow.down") { installSheet = true }
+                    .disabled(model.busy)
                 Button {
                     choose(.disk)
                 } label: {
@@ -130,6 +145,7 @@ private struct UbuntuHome: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
+                .disabled(model.busy)
             }
         }
         .padding(22)
@@ -140,7 +156,28 @@ private struct UbuntuHome: View {
     private var developerConnection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Developer Connection").font(.title3).foregroundStyle(.secondary).padding(.leading, 4)
+            #if !targetEnvironment(simulator)
+            if pairing.isRunning {
+                pairingProgress
+            }
+            #endif
             VStack(spacing: 0) {
+                #if !targetEnvironment(simulator)
+                if #available(iOS 27.0, *) {
+                    Button {
+                        model.pairThisDevice()
+                    } label: {
+                        SettingsRow(
+                            symbol: "iphone.gen3", title: model.hasPairing ? "Pair Again" : "Pair This Device",
+                            subtitle: "Approve in iOS Developer Mode", accessory: "chevron.right"
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.busy || model.running)
+
+                    Divider().padding(.leading, 65)
+                }
+                #endif
                 Button {
                     model.enableJIT()
                 } label: {
@@ -159,13 +196,14 @@ private struct UbuntuHome: View {
                     choose(.pairing)
                 } label: {
                     SettingsRow(
-                        symbol: "iphone.gen3", title: "Pairing Record",
-                        subtitle: model.hasPairing ? "Imported" : "Import from Files", accessory: "chevron.right"
+                        symbol: "doc", title: "Pairing Record",
+                        subtitle: model.hasPairing ? "Saved · Tap to replace" : "Import from Files", accessory: "chevron.right"
                     )
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy || model.running)
 
+                #if !UBUNTUIOS_EMBEDDED_VPN
                 Divider().padding(.leading, 65)
 
                 Button {
@@ -181,10 +219,41 @@ private struct UbuntuHome: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy)
+                #endif
             }
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
+            #if !targetEnvironment(simulator)
+            if !pairing.isRunning && !pairing.status.isEmpty {
+                Text(pairing.status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+            }
+            #endif
         }
     }
+
+    #if !targetEnvironment(simulator)
+    private var pairingProgress: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(pairing.status).font(.subheadline)
+            if let pin = pairing.pin {
+                Text(pin)
+                    .font(.title.monospacedDigit().weight(.semibold))
+                    .privacySensitive()
+                    .accessibilityLabel("Pairing code")
+                    .accessibilityValue(pin)
+            } else {
+                ProgressView()
+            }
+            Button("Cancel Pairing", role: .cancel, action: pairing.cancel)
+                .buttonStyle(.glass)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
+    }
+    #endif
 
     private func primaryButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
