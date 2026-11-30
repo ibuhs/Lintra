@@ -11,8 +11,10 @@
 		077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */ = {isa = PBXBuildFile; fileRef = 28F589EBAF88D99B83BF4275 /* Firmware */; };
 		0B12D9B01174D304AC808E18 /* TerminalKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A63601F772F52E7C64339C1 /* TerminalKey.swift */; };
 		0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D25F51A4CD48D3D2082A69E /* Assets.xcassets */; };
+		142BA48168BD7804FF4B0685 /* DesktopScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */; };
 		1811B88A490B6FBB6808475B /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = C0B76AECC211848DAFB4681C /* Seed.iso */; };
 		2576EC3D8107EB2713D21122 /* LocalPairingListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */; };
+		259D1BE71CCF3CB5C25F2C74 /* Desktop.iso in Resources */ = {isa = PBXBuildFile; fileRef = D2D2E219C893353035E51A51 /* Desktop.iso */; };
 		28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */; };
 		2957993188DB23324CE4DAB2 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */; };
 		2F3A9334BC5DFFFCDA1089C3 /* LocalDevVPN-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0ACABBDE2E4103AB7D8E6EBC /* LocalDevVPN-LICENSE.txt */; };
@@ -127,6 +129,7 @@
 		4E791CE01F7FAE558D3A8D8C /* UbuntuiOSTunnel.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = UbuntuiOSTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITHelperSession.swift; sourceTree = "<group>"; };
 		57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPairingListener.swift; sourceTree = "<group>"; };
+		61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopScreen.swift; sourceTree = "<group>"; };
 		6A6EF977439DB858B3F911DB /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
 		6DFABC845592A53A9B86FB64 /* CFNetwork.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CFNetwork.framework; path = System/Library/Frameworks/CFNetwork.framework; sourceTree = SDKROOT; };
 		70C63CBF891B9944A3187FB0 /* CloudImage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CloudImage.c; sourceTree = "<group>"; };
@@ -152,6 +155,7 @@
 		C19CC2CE784ADEA07417140F /* CIDRValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CIDRValidator.swift; sourceTree = "<group>"; };
 		C3FF2E02B2AF132BB049F45E /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		C834693798FB7FE6BE1D41C4 /* UbuntuiOSJITHelper.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = UbuntuiOSJITHelper.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D2D2E219C893353035E51A51 /* Desktop.iso */ = {isa = PBXFileReference; path = Desktop.iso; sourceTree = "<group>"; };
 		D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTunnel.swift; sourceTree = "<group>"; };
 		EFD6DF0E25101883E12A68A7 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
@@ -199,6 +203,7 @@
 		111BA0214856FA61EE0E55C6 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				D2D2E219C893353035E51A51 /* Desktop.iso */,
 				4836504C9E25FAEBE25B937B /* henge-jit.js */,
 				A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */,
 				C0B76AECC211848DAFB4681C /* Seed.iso */,
@@ -270,6 +275,7 @@
 			isa = PBXGroup;
 			children = (
 				1D25F51A4CD48D3D2082A69E /* Assets.xcassets */,
+				61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */,
 				4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */,
 				8662EDB7134A8D9573A8C22F /* GuestPassword.swift */,
 				544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */,
@@ -432,6 +438,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */,
+				259D1BE71CCF3CB5C25F2C74 /* Desktop.iso in Resources */,
 				077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */,
 				3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */,
 				1811B88A490B6FBB6808475B /* Seed.iso in Resources */,
@@ -467,6 +474,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				65278F7A91EA736C9667E013 /* CloudImage.c in Sources */,
+				142BA48168BD7804FF4B0685 /* DesktopScreen.swift in Sources */,
 				FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */,
 				8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */,
 				28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */,
@@ -635,7 +643,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -648,7 +656,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -745,7 +753,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -764,7 +772,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

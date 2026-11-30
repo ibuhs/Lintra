@@ -4,14 +4,27 @@ import UIKit
 
 struct TerminalScreen: View {
     let model: UbuntuModel
+    var openDesktop: (() -> Void)? = nil
 
     var body: some View {
         TerminalSessionView(
             text: model.console, running: model.running, send: model.send,
-            shutdown: model.shutdown, forceStop: model.forceStop
+            shutdown: model.shutdown, forceStop: model.forceStop,
+            desktopSetup: model.running && model.desktopBoot && !model.desktopReady
+                ? DesktopSetupControls(canInstall: model.canRunDesktopSetup,
+                                       installing: model.desktopSetupAttempt != nil,
+                                       install: model.runDesktopSetup)
+                : nil,
+            openDesktop: openDesktop
         )
         .onDisappear(perform: model.checkpoint)
     }
+}
+
+struct DesktopSetupControls {
+    let canInstall: Bool
+    let installing: Bool
+    let install: () -> Void
 }
 
 struct TerminalSessionView: View {
@@ -20,6 +33,8 @@ struct TerminalSessionView: View {
     let send: (String) -> Void
     let shutdown: () -> Void
     let forceStop: () -> Void
+    var desktopSetup: DesktopSetupControls? = nil
+    var openDesktop: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var halfOpen = false
@@ -63,13 +78,14 @@ struct TerminalSessionView: View {
         let controlsClearance = dockHeight == 0 ? max(safe.bottom, 12) : 8
         let controlsBottom = dockHeight + controlsClearance
         let textBottom = controlsClearance + 52 + (overlaysConsole ? dockHeight : 0)
+        let textTop = max(safe.top, 16) + (desktopSetup == nil ? 0 : 62)
 
         return ZStack(alignment: .bottomTrailing) {
             ConsoleView(
                 text: text, showSystemKeyboard: mode == .system,
                 inputScrollRequest: inputScrollRequest,
                 insets: UIEdgeInsets(
-                    top: max(safe.top, 16), left: max(safe.leading, 12),
+                    top: textTop, left: max(safe.leading, 12),
                     bottom: textBottom,
                     right: max(safe.trailing, 12)
                 ),
@@ -83,6 +99,13 @@ struct TerminalSessionView: View {
             .frame(width: size.width, height: consoleHeight)
             .frame(maxHeight: .infinity, alignment: .top)
 
+            if let desktopSetup {
+                desktopSetupBanner(desktopSetup)
+                    .padding(.top, max(safe.top, 10))
+                    .padding(.horizontal, max(12, safe.leading, safe.trailing))
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+
             if mode == .deck {
                 TerminalKeyboardDeck(height: heights.keys, send: typeInConsole) {
                     keyboardOverride = .system
@@ -94,7 +117,9 @@ struct TerminalSessionView: View {
                 .frame(height: dockHeight, alignment: .top)
                 .background(Color(white: 0.11).opacity(overlaysConsole ? 0.93 : 1))
             } else if mode == .system {
-                TerminalShortcutBar(send: typeInConsole) {
+                TerminalShortcutBar(keyAction: { key, modifiers in
+                    if let text = key.text(for: modifiers) { typeInConsole(text) }
+                }) {
                     EmptyView()
                 } switchKeyboard: {
                     Button("Terminal Keyboard", systemImage: "keyboard") { keyboardOverride = .deck }
@@ -124,6 +149,31 @@ struct TerminalSessionView: View {
         send(input)
     }
 
+    private func desktopSetupBanner(_ setup: DesktopSetupControls) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(setup.installing ? "Installing Xfce…" : "Desktop setup")
+                    .font(.subheadline.weight(.semibold))
+                if !setup.installing {
+                    Text(setup.canInstall ? "Install Xfce on this Ubuntu disk." : "Sign in to Ubuntu to continue.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if setup.installing {
+                ProgressView()
+            } else {
+                Button("Install Xfce", action: setup.install)
+                    .buttonStyle(.glassProminent)
+                    .disabled(!setup.canInstall)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .glassEffect(.regular.tint(.black.opacity(0.55)), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private func floatingControls(mode: InputMode) -> some View {
         HStack(spacing: 4) {
             if controlsExpanded {
@@ -142,6 +192,14 @@ struct TerminalSessionView: View {
                         Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                         Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { keyboardOverride = .hidden }
                         Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
+                        if let openDesktop {
+                            Button("Open Desktop", systemImage: "desktopcomputer", action: openDesktop)
+                        }
+                        if desktopSetup != nil {
+                            Button("Enter Setup Command", systemImage: "text.cursor") {
+                                typeInConsole(GuestDisk.desktopSetupCommand)
+                            }
+                        }
                         Divider()
                     }
                     Button("Hide Controls", systemImage: "rectangle.dashed") { controlsExpanded = false }

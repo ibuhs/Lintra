@@ -4,14 +4,29 @@ import UIKit
 
 struct TerminalKeyboardDeck: View {
     let height: CGFloat
-    let send: (String) -> Void
+    let keyAction: (TerminalKey, TerminalModifiers) -> Void
     let useSystemKeyboard: () -> Void
     let hideKeyboard: () -> Void
     @State private var functionRow = false
 
+    init(height: CGFloat, send: @escaping (String) -> Void,
+         useSystemKeyboard: @escaping () -> Void, hideKeyboard: @escaping () -> Void) {
+        self.init(height: height, keyAction: { key, modifiers in
+            if let text = key.text(for: modifiers) { send(text) }
+        }, useSystemKeyboard: useSystemKeyboard, hideKeyboard: hideKeyboard)
+    }
+
+    init(height: CGFloat, keyAction: @escaping (TerminalKey, TerminalModifiers) -> Void,
+         useSystemKeyboard: @escaping () -> Void, hideKeyboard: @escaping () -> Void) {
+        self.height = height
+        self.keyAction = keyAction
+        self.useSystemKeyboard = useSystemKeyboard
+        self.hideKeyboard = hideKeyboard
+    }
+
     var body: some View {
         VStack(spacing: 6) {
-            TerminalShortcutBar(send: send) {
+            TerminalShortcutBar(keyAction: keyAction) {
                 Button("Fn") { functionRow.toggle() }
                     .accessibilityLabel("Function keys")
                     .accessibilityAddTraits(functionRow ? .isSelected : [])
@@ -23,7 +38,7 @@ struct TerminalKeyboardDeck: View {
                 Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down", action: hideKeyboard)
                     .labelStyle(.iconOnly)
             }
-            TerminalKeyboardGrid(functionRow: functionRow, send: send)
+            TerminalKeyboardGrid(functionRow: functionRow, keyAction: keyAction)
                 .frame(height: max(0, height - 58))
         }
         .frame(maxWidth: 840)
@@ -35,7 +50,7 @@ struct TerminalKeyboardDeck: View {
 }
 
 struct TerminalShortcutBar<Function: View, SwitchKeyboard: View, Hide: View>: View {
-    let send: (String) -> Void
+    let keyAction: (TerminalKey, TerminalModifiers) -> Void
     @ViewBuilder let function: () -> Function
     @ViewBuilder let switchKeyboard: () -> SwitchKeyboard
     @ViewBuilder let hide: () -> Hide
@@ -69,9 +84,7 @@ struct TerminalShortcutBar<Function: View, SwitchKeyboard: View, Hide: View>: Vi
     }
 
     private func shortcut(_ label: String, _ key: TerminalKey, modifiers: TerminalModifiers = []) -> some View {
-        Button(label) {
-            if let text = key.text(for: modifiers) { send(text) }
-        }
+        Button(label) { keyAction(key, modifiers) }
     }
 }
 
@@ -86,12 +99,12 @@ private struct TerminalShortcutStyle: ButtonStyle {
 
 private struct TerminalKeyboardGrid: UIViewRepresentable {
     let functionRow: Bool
-    let send: (String) -> Void
+    let keyAction: (TerminalKey, TerminalModifiers) -> Void
 
     func makeUIView(context: Context) -> TerminalKeyGridView { TerminalKeyGridView() }
 
     func updateUIView(_ view: TerminalKeyGridView, context: Context) {
-        view.send = send
+        view.keyAction = keyAction
         view.showsFunctionRow = functionRow
     }
 
@@ -139,7 +152,7 @@ private final class TerminalKeyGridView: UIView {
         }
     }
 
-    var send: ((String) -> Void)?
+    var keyAction: ((TerminalKey, TerminalModifiers) -> Void)?
     var showsFunctionRow = false {
         didSet { if oldValue != showsFunctionRow { rebuild() } }
     }
@@ -280,14 +293,14 @@ private final class TerminalKeyGridView: UIView {
             modifiers[modifier] = .held
         } else {
             stopRepeating()
-            if let bytes = button.key.action.text(for: activeModifiers) {
-                send?(bytes)
-                for (modifier, latch) in modifiers {
-                    if latch == .held { usedWhileHeld.insert(modifier) }
-                    if latch == .once { modifiers.removeValue(forKey: modifier) }
-                }
-                if button.key.repeats { startRepeating(bytes, key: identifier) }
+            let action = button.key.action
+            let modifiersAtPress = activeModifiers
+            keyAction?(action, modifiersAtPress)
+            for (modifier, latch) in modifiers {
+                if latch == .held { usedWhileHeld.insert(modifier) }
+                if latch == .once { modifiers.removeValue(forKey: modifier) }
             }
+            if button.key.repeats { startRepeating(action, modifiers: modifiersAtPress, key: identifier) }
         }
         refresh()
     }
@@ -317,14 +330,14 @@ private final class TerminalKeyGridView: UIView {
         refresh()
     }
 
-    private func startRepeating(_ bytes: String, key: ObjectIdentifier) {
+    private func startRepeating(_ action: TerminalKey, modifiers: TerminalModifiers, key: ObjectIdentifier) {
         repeatingKey = key
         repeatTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(410))
                 while !Task.isCancelled {
-                    guard let send = self?.send else { return }
-                    send(bytes)
+                    guard let keyAction = self?.keyAction else { return }
+                    keyAction(action, modifiers)
                     try await Task.sleep(for: .milliseconds(65))
                 }
             } catch {

@@ -12,8 +12,12 @@ bool ubuntu_jit_available(void);
 bool ubuntu_debugger_attached(void);
 bool ubuntu_enable_jit(void);
 const char *ubuntu_jit_status(void);
-bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed,
+bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed, const char *desktop_media,
                   char *error, size_t error_size);
+void ubuntu_set_display_layer(void *layer);
+bool ubuntu_display_size(uint32_t *width, uint32_t *height);
+void ubuntu_desktop_key(uint8_t usage, bool pressed);
+void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel);
 void ubuntu_shutdown(void);
 void ubuntu_force_stop(void);
 void ubuntu_checkpoint(void);

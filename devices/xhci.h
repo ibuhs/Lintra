@@ -70,6 +70,7 @@ HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus);
 void hv_xhci_key(HvXhci *x, uint8_t usage, int down);
 /* Any thread: Linux input key code down/up. */
 void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down);
+uint16_t hv_key_hid_to_linux(uint8_t usage);
 /* Any thread: USB HID Absolute Tablet event (x, y in 0..32767; buttons bit0=L, bit1=R, bit2=M; wheel -127..127). */
 void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t wheel);
 /* CPU thread: hand waiting keyboard & tablet reports to the guest. */

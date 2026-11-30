@@ -7,8 +7,8 @@ settings:
     UBUNTUIOS_BUNDLE_ID: com.kc.ibuhs.ubuntuios
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '1.1'
-    CURRENT_PROJECT_VERSION: '2'
+    MARKETING_VERSION: '1.2'
+    CURRENT_PROJECT_VERSION: '3'
     CODE_SIGN_STYLE: Automatic
 
 targets:
@@ -27,6 +27,8 @@ targets:
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
       - path: Resources/Seed.iso
+        buildPhase: resources
+      - path: Resources/Desktop.iso
         buildPhase: resources
       - path: Resources/Firmware
         type: folder

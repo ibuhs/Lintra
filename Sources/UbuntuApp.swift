@@ -32,7 +32,9 @@ private enum FileSelection {
 private struct UbuntuHome: View {
     @Bindable var model: UbuntuModel
     @State private var installSheet = false
-    @State private var terminalSheet = false
+    @State private var sessionPresented = false
+    @State private var showsDesktop = false
+    @State private var returnsToDesktopAfterSetup = false
     @State private var fileSelection: FileSelection = .disk
     @State private var importing = false
     #if !targetEnvironment(simulator)
@@ -61,7 +63,7 @@ private struct UbuntuHome: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if model.installed {
-                        Button("Console", systemImage: "terminal") { terminalSheet = true }
+                        Button("Console", systemImage: "terminal") { openConsole() }
                     }
                 }
             }
@@ -75,7 +77,18 @@ private struct UbuntuHome: View {
         }
         #endif
         .sheet(isPresented: $installSheet) { InstallSheet { model.install(password: $0) } }
-        .fullScreenCover(isPresented: $terminalSheet) { TerminalScreen(model: model) }
+        .fullScreenCover(isPresented: $sessionPresented) {
+            Group {
+                if showsDesktop {
+                    DesktopScreen(model: model) { openConsole(returnsToDesktop: !model.desktopReady) }
+                } else {
+                    TerminalScreen(model: model, openDesktop: model.desktopBoot && model.running ? openDesktop : nil)
+                }
+            }
+            .onChange(of: model.desktopReady) { _, ready in
+                if ready && returnsToDesktopAfterSetup { openDesktop() }
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in
             switch result {
             case .success(let url):
@@ -123,14 +136,22 @@ private struct UbuntuHome: View {
                         .font(.subheadline)
                 }
             } else if model.running {
-                primaryButton("Open Console", symbol: "terminal") { terminalSheet = true }
+                if model.desktopBoot {
+                    primaryButton("Open Desktop", symbol: "desktopcomputer", action: openDesktop)
+                }
+                primaryButton("Open Console", symbol: "terminal") { openConsole() }
                 Label("Running", systemImage: "circle.fill")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.green)
             } else if model.installed {
                 primaryButton("Start Ubuntu", symbol: "play.fill") {
                     model.start()
-                    if model.running { terminalSheet = true }
+                    if model.running { openConsole() }
+                }
+                .disabled(!model.canStart)
+                primaryButton("Start Ubuntu Desktop", symbol: "desktopcomputer") {
+                    model.start(desktop: true)
+                    if model.running { openDesktop() }
                 }
                 .disabled(!model.canStart)
                 if !model.jitReady { Text("Enable JIT to start Ubuntu.").font(.footnote).foregroundStyle(.secondary) }
@@ -263,6 +284,18 @@ private struct UbuntuHome: View {
         }
         .buttonStyle(.glassProminent)
         .tint(.primary)
+    }
+
+    private func openConsole(returnsToDesktop: Bool = false) {
+        returnsToDesktopAfterSetup = returnsToDesktop
+        showsDesktop = false
+        sessionPresented = true
+    }
+
+    private func openDesktop() {
+        returnsToDesktopAfterSetup = false
+        showsDesktop = true
+        sessionPresented = true
     }
 
     private func choose(_ selection: FileSelection) {

@@ -494,6 +494,7 @@ static void usage(const char *prog) {
             "usage: %s --code <code.fd> --vars <vars.fd> [options]\n"
             "  --disk <img|hvsparse>     Primary NVMe disk image (read/write)\n"
             "  --disk1 <img|dmg>         Secondary/installer NVMe image (read-only)\n"
+            "  --desktop-media <iso>    Ubuntu desktop setup disk and VirtIO input\n"
             "  --cpus <N>                Number of vCPUs (default: 4)\n"
             "  --ram <MB>                Guest RAM in MB (default: 4096)\n"
             "  --share <dir>             Host folder shared at http://10.0.2.4/\n"
@@ -535,6 +536,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--vars"))         cfg.vars_fd = argv[++i];
         else if (!strcmp(argv[i], "--disk"))         cfg.disk0 = argv[++i];
         else if (!strcmp(argv[i], "--disk1"))        cfg.disk1 = argv[++i];
+        else if (!strcmp(argv[i], "--desktop-media")) cfg.desktop_media = argv[++i];
         else if (!strcmp(argv[i], "--cpus"))         cfg.ncpus = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ram"))          cfg.ram_mb = strtoull(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--share"))        cfg.share_dir = argv[++i];

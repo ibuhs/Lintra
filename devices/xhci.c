@@ -974,6 +974,14 @@ void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down) {
     if (code < 256) hv_xhci_key(x, linux_to_hid[code], down);
 }
 
+uint16_t hv_key_hid_to_linux(uint8_t usage) {
+    if (!usage) return 0;
+    for (uint16_t code = 1; code < sizeof linux_to_hid; code++) {
+        if (linux_to_hid[code] == usage) return code;
+    }
+    return 0;
+}
+
 void hv_xhci_poll(HvXhci *x) {
     if (!x || (x->rhead == x->rtail && x->thead == x->ttail)) return;
     run_ep_in(x);

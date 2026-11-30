@@ -84,7 +84,7 @@ bool ubuntu_debugger_attached(void) { return winios_jit_is_debugger_attached(); 
 bool ubuntu_enable_jit(void) { return winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, true); }
 const char *ubuntu_jit_status(void) { return winios_jit_status_text(); }
 
-bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed,
+bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed, const char *desktop_media,
                   char *error, size_t error_size) {
     if (atomic_load(&running) || !ubuntu_jit_available()) return false;
 
@@ -97,6 +97,7 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         void *ram = winios_jit_guest_ram(&ram_bytes);
         HvWinVmConfig configuration = {
             .code_fd = firmware, .vars_fd = vars, .disk0 = disk, .disk1 = seed,
+            .desktop_media = desktop_media,
             .ncpus = 1, .ram_mb = GUEST_RAM_MB,
             .jit_bytes = jit.size, .jit_rx = jit.rx_addr, .jit_rw = jit.rw_addr,
             .prealloc_ram = ram_bytes >= ((uint64_t)GUEST_RAM_MB << 20) ? ram : NULL
@@ -117,6 +118,15 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
     return true;
 }
 
+void ubuntu_set_display_layer(void *layer) { hv_winvm_set_display_layer(layer); }
+bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return hv_winvm_display_size(width, height) == 0; }
+void ubuntu_desktop_key(uint8_t usage, bool pressed) {
+    if (atomic_load(&running)) hv_winvm_key_hid(usage, pressed);
+}
+void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel) {
+    if (atomic_load(&running)) hv_winvm_tablet(x, y, buttons, wheel);
+}
+
 void ubuntu_shutdown(void) { if (atomic_load(&running)) hv_winvm_power_button(); }
 void ubuntu_force_stop(void) { if (atomic_load(&running)) hv_winvm_stop(); }
 void ubuntu_checkpoint(void) { if (atomic_load(&running)) hv_winvm_flush_disks(); }
@@ -129,7 +139,11 @@ bool ubuntu_jit_available(void) { return false; }
 bool ubuntu_debugger_attached(void) { return false; }
 bool ubuntu_enable_jit(void) { return false; }
 const char *ubuntu_jit_status(void) { return "Run the ARM64 guest on a physical iPhone or iPad."; }
-bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, char *e, size_t n) { return false; }
+bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, const char *m, char *e, size_t n) { return false; }
+void ubuntu_set_display_layer(void *layer) {}
+bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return false; }
+void ubuntu_desktop_key(uint8_t usage, bool pressed) {}
+void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel) {}
 void ubuntu_shutdown(void) {}
 void ubuntu_force_stop(void) {}
 void ubuntu_checkpoint(void) {}

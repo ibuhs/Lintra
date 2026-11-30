@@ -6,6 +6,7 @@ work/
 ios/deps/
 Resources/Firmware/
 Resources/Seed.iso
+Resources/Desktop.iso
 *.img
 *.raw
 *.qcow2

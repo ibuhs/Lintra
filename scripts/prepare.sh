@@ -35,6 +35,10 @@ chpasswd:
 PYTHON
 hdiutil makehybrid -iso -joliet -default-volume-name cidata -o "$seed_dir/Seed.iso" "$seed_dir/files" >/dev/null
 mv "$seed_dir/Seed.iso" Resources/Seed.iso
+mkdir "$seed_dir/desktop"
+cp Resources/SetupDesktop.sh "$seed_dir/desktop/setup.sh"
+hdiutil makehybrid -iso -joliet -default-volume-name UBUNTUIOSGUI -o "$seed_dir/Desktop.iso" "$seed_dir/desktop" >/dev/null
+mv "$seed_dir/Desktop.iso" Resources/Desktop.iso
 
 if [[ ! -f ios/deps/lib/libslirp.a ]]; then
     bash scripts/build_ios_deps.sh

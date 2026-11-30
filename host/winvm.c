@@ -27,6 +27,7 @@ static int ncpus = 1;
 static HvWinVirt board;
 static HvDisk disk0 = {.fd = -1};
 static HvDisk disk1 = {.fd = -1};
+static HvDisk desktop_media = {.fd = -1};
 static int net_on;
 static int share_on;
 static _Atomic int stop_requested;
@@ -168,6 +169,8 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
             return fail(err, errlen, "Cannot open secondary/installer disk image.");
         d1_ptr = &disk1;
     }
+    if (c->desktop_media && hv_disk_open(&desktop_media, c->desktop_media, 0, 1) != 0)
+        return fail(err, errlen, "Cannot open Ubuntu desktop setup media.");
 
     size_t jit = c->jit_bytes ? c->jit_bytes : ((size_t)768 << 20);
     int r = c->jit_rx ? hv_machine_init_jit(&m, c->jit_rx, c->jit_rw, jit) : hv_machine_init(&m, jit);
@@ -184,6 +187,11 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
     if (hv_winvirt_create(&board, &m, cpus, ncpus, ram_bytes, c->prealloc_ram, c->code_fd, c->vars_fd,
                           d0_ptr, d1_ptr, mac, c->enable_sound) != 0) {
         return fail(err, errlen, "Cannot create virtual ARM64 board (insufficient RAM or missing firmware).");
+    }
+    if (desktop_media.fd >= 0) {
+        hv_nvme_create(&m, board.pcie, &desktop_media, "UBUNTUIOSGUI");
+        board.keyboard = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_KEYBOARD);
+        board.tablet = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_TABLET);
     }
     hv_winvirt_reset_cpu(&board);
 
@@ -287,7 +295,11 @@ static void reset_guest(void) {
         board.flash1->wcycle = 0;
         board.flash1->status = 0x80;
     }
-    if (board.fb) board.fb->active = 0;
+    if (board.fb) {
+        pthread_mutex_lock(&board.fb->mu);
+        board.fb->active = 0;
+        pthread_mutex_unlock(&board.fb->mu);
+    }
     hv_winvirt_reset_cpu(&board);
     m.flush_pending = 1;
 }
@@ -356,21 +368,35 @@ void hv_winvm_power_button(void) {
 
 void hv_winvm_key_hid(uint8_t usage, int down) {
     if (board.usb) hv_xhci_key(board.usb, usage, down);
+    else if (board.keyboard) hv_winvm_key_linux(hv_key_hid_to_linux(usage), down);
 }
 
 void hv_winvm_key_linux(uint16_t code, int down) {
     if (board.usb) hv_xhci_key_linux(board.usb, code, down);
+    if (board.keyboard && code) {
+        hv_virtio_input_send(board.keyboard, HV_EV_KEY, code, down != 0);
+        hv_virtio_input_send(board.keyboard, HV_EV_SYN, 0, 0);
+    }
 }
 
 void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel) {
-    if (!board.usb) return;
+    if (!board.usb && !board.tablet) return;
     if (x_norm < 0.0) x_norm = 0.0;
     if (x_norm > 1.0) x_norm = 1.0;
     if (y_norm < 0.0) y_norm = 0.0;
     if (y_norm > 1.0) y_norm = 1.0;
-    int ax = (int)(x_norm * 32767.0 + 0.5);
-    int ay = (int)(y_norm * 32767.0 + 0.5);
-    hv_xhci_tablet(board.usb, ax, ay, buttons, wheel);
+    int ax = (int)(x_norm * HV_TABLET_MAX + 0.5);
+    int ay = (int)(y_norm * HV_TABLET_MAX + 0.5);
+    if (board.usb) hv_xhci_tablet(board.usb, ax, ay, buttons, wheel);
+    if (board.tablet) {
+        hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_X, ax);
+        hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_Y, ay);
+        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_LEFT, (buttons & 1) != 0);
+        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_RIGHT, (buttons & 2) != 0);
+        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_MIDDLE, (buttons & 4) != 0);
+        if (wheel) hv_virtio_input_send(board.tablet, HV_EV_REL, HV_REL_WHEEL, wheel);
+        hv_virtio_input_send(board.tablet, HV_EV_SYN, 0, 0);
+    }
 }
 
 void hv_winvm_send_ctrl_alt_del(void) {

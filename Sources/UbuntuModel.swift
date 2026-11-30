@@ -11,6 +11,10 @@ final class UbuntuModel {
     private(set) var running = false
     private(set) var activity: String?
     private(set) var console = ""
+    private(set) var desktopBoot = false
+    private(set) var desktopReady = false
+    private(set) var desktopConfigured = UserDefaults.standard.bool(forKey: "DesktopConfigured")
+    private(set) var desktopSetupAttempt: String?
     var error: String?
     private var diskTask: Task<Void, Never>?
     private var jitTask: Task<Void, Never>?
@@ -27,6 +31,11 @@ final class UbuntuModel {
     }
     var canStart: Bool { installed && jitReady && !running && !busy }
     var installing: Bool { diskTask != nil }
+    var canRunDesktopSetup: Bool {
+        guard running, desktopBoot, !desktopReady, desktopSetupAttempt == nil,
+              let line = console.split(separator: "\n", omittingEmptySubsequences: false).last else { return false }
+        return line.hasSuffix("$ ") || line.hasSuffix("# ")
+    }
 
     private static let trapGuard: Void = ubuntu_install_jit_guard()
     private static func installTrapGuardIfNeeded() { _ = trapGuard }
@@ -41,12 +50,14 @@ final class UbuntuModel {
             if let data = readConsole(), !data.isEmpty {
                 let result = terminal.append(data)
                 console = result.text
+                if desktopBoot { observeDesktopStatus() }
                 if result.needsCursorReply {
                     send("\u{1B}[1;\(result.column)R")
                 }
             }
             let live = ubuntu_is_running()
             if running && !live {
+                desktopSetupAttempt = nil
                 let reason = ubuntu_exit_reason()
                 if reason != 0 { error = "Ubuntu stopped unexpectedly. VM exit code \(reason)." }
             }
@@ -65,6 +76,7 @@ final class UbuntuModel {
                     self.activity = status
                 }
                 installed = GuestDisk.isInstalled
+                if installed { setDesktopConfigured(false) }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
@@ -92,6 +104,7 @@ final class UbuntuModel {
                     copy.cancel()
                 }
                 installed = GuestDisk.isInstalled
+                if installed { setDesktopConfigured(false) }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
@@ -201,22 +214,67 @@ final class UbuntuModel {
         #endif
     }
 
-    func start() {
+    func start(desktop: Bool = false) {
         guard canStart, let firmware = Bundle.main.url(forResource: "code", withExtension: "fd", subdirectory: "Firmware") else {
             if canStart { error = "The UEFI firmware is missing from this build." }
             return
         }
-        let path = FileManager.default.fileExists(atPath: GuestDisk.seed.path) ? GuestDisk.seed.path : nil
+        do {
+            try GuestDisk.prepareDesktopMedia(enabled: desktop)
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        let seed = FileManager.default.fileExists(atPath: GuestDisk.seed.path) ? GuestDisk.seed.path : nil
         var message = [CChar](repeating: 0, count: 256)
-        let success = path.map { ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, $0, &message, message.count) }
-            ?? ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, nil, &message, message.count)
+        let success = seed.map {
+            ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, $0, GuestDisk.desktopMedia.path, &message, message.count)
+        } ?? ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, nil, GuestDisk.desktopMedia.path, &message, message.count)
         if success {
             terminal = ConsoleBuffer()
             console = ""
+            desktopBoot = desktop
+            desktopReady = false
+            desktopSetupAttempt = nil
             running = true
         } else {
             error = message[0] == 0 ? "Ubuntu could not start. Check JIT and try again." : String(cString: message)
         }
+    }
+
+    func runDesktopSetup() {
+        guard canRunDesktopSetup else { return }
+        let id = UUID().uuidString
+        let command = GuestDisk.desktopSetupCommand
+            + " ; result=$?; printf '\\nUBUNTUIOS_SETUP_\(id)=%d\\n' \"$result\"\r"
+        let bytes = Array(command.utf8)
+        if bytes.withUnsafeBufferPointer({ ubuntu_write_console($0.baseAddress, $0.count) }) {
+            desktopSetupAttempt = id
+        } else {
+            error = "The Ubuntu console is busy. Try running setup again."
+        }
+    }
+
+    private func observeDesktopStatus() {
+        let recent = console.suffix(4096)
+        if let attempt = desktopSetupAttempt {
+            let marker = "\nUBUNTUIOS_SETUP_\(attempt)="
+            if let range = recent.range(of: marker),
+               let end = recent[range.upperBound...].firstIndex(of: "\n") {
+                desktopSetupAttempt = nil
+                desktopReady = recent[range.upperBound..<end] == "0"
+                if desktopReady { setDesktopConfigured(true) }
+                else { error = "Desktop setup stopped. Check the console and try again." }
+            }
+        } else if !desktopReady, recent.contains("\nUbuntu iOS desktop is ready.\n") {
+            desktopReady = true
+            setDesktopConfigured(true)
+        }
+    }
+
+    private func setDesktopConfigured(_ configured: Bool) {
+        desktopConfigured = configured
+        UserDefaults.standard.set(configured, forKey: "DesktopConfigured")
     }
 
     func shutdown() { ubuntu_shutdown() }

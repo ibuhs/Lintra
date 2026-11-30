@@ -14,6 +14,8 @@
 #define CFG_ID_DEVIDS 0x03
 #define CFG_PROP_BITS 0x10
 #define CFG_EV_BITS 0x11
+#define CFG_ABS_INFO 0x12
+#define EV_REP 0x14
 
 static void set_bit(uint8_t *bits, unsigned n) {
     bits[n / 8] |= (uint8_t)(1u << (n % 8));
@@ -27,9 +29,10 @@ static void answer(HvVirtioInput *d) {
     memset(c + 2, 0, 6 + 128);
     uint32_t size = 0;
     int kbd = d->kind == HV_VINPUT_KEYBOARD;
+    int tablet = d->kind == HV_VINPUT_TABLET;
     switch (select) {
     case CFG_ID_NAME: {
-        const char *name = kbd ? "HengeVM Keyboard" : "HengeVM Mouse";
+        const char *name = kbd ? "HengeVM Keyboard" : tablet ? "HengeVM Tablet" : "HengeVM Mouse";
         size = (uint32_t)strlen(name);
         memcpy(data, name, size);
         break;
@@ -41,14 +44,14 @@ static void answer(HvVirtioInput *d) {
     case CFG_ID_DEVIDS: { /* bustype BUS_VIRTUAL, vendor, product, version */
         /* AppleVirtIOInputKeyboard always says vendor Apple (0x5ac) and takes the
            product from here; HV_KBD_PRODUCT tries others (experiment). */
-        uint16_t prod = (uint16_t)(kbd ? (getenv("HV_KBD_PRODUCT") ? atoi(getenv("HV_KBD_PRODUCT")) : 1) : 2);
+        uint16_t prod = (uint16_t)(kbd ? (getenv("HV_KBD_PRODUCT") ? atoi(getenv("HV_KBD_PRODUCT")) : 1) : tablet ? 3 : 2);
         uint16_t ids[4] = {0x06, 0x0627, prod, 1};
         memcpy(data, ids, sizeof ids);
         size = sizeof ids;
         break;
     }
     case CFG_PROP_BITS:
-        if (!kbd) {
+        if (d->kind == HV_VINPUT_MOUSE) {
             data[0] = 1; /* INPUT_PROP_POINTER */
             size = 1;
         }
@@ -57,17 +60,33 @@ static void answer(HvVirtioInput *d) {
         if (kbd && subsel == HV_EV_KEY) {
             for (unsigned k = 1; k < 0x100; k++) set_bit(data, k); /* every key, no buttons */
             size = 0x100 / 8;
+        } else if (kbd && subsel == EV_REP) {
+            data[0] = 3; /* REP_DELAY and REP_PERIOD */
+            size = 1;
         } else if (!kbd && subsel == HV_EV_KEY) {
             set_bit(data, HV_BTN_LEFT);
             set_bit(data, HV_BTN_RIGHT);
             set_bit(data, HV_BTN_MIDDLE);
             size = HV_BTN_MIDDLE / 8 + 1;
         } else if (!kbd && subsel == HV_EV_REL) {
-            set_bit(data, HV_REL_X);
-            set_bit(data, HV_REL_Y);
-            set_bit(data, HV_REL_HWHEEL);
+            if (!tablet) {
+                set_bit(data, HV_REL_X);
+                set_bit(data, HV_REL_Y);
+                set_bit(data, HV_REL_HWHEEL);
+            }
             set_bit(data, HV_REL_WHEEL);
             size = 2;
+        } else if (tablet && subsel == HV_EV_ABS) {
+            set_bit(data, HV_ABS_X);
+            set_bit(data, HV_ABS_Y);
+            size = 1;
+        }
+        break;
+    case CFG_ABS_INFO:
+        if (tablet && (subsel == HV_ABS_X || subsel == HV_ABS_Y)) {
+            const uint32_t bounds[5] = {0, HV_TABLET_MAX, 0, 0, 0};
+            memcpy(data, bounds, sizeof bounds);
+            size = sizeof bounds;
         }
         break;
     default:

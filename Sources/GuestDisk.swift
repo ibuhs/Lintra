@@ -7,6 +7,7 @@ enum GuestDisk {
     static let disk = directory.appending(path: "ubuntu.img")
     static let vars = directory.appending(path: "vars.fd")
     static let seed = directory.appending(path: "seed.iso")
+    static let desktopMedia = directory.appending(path: "desktop.iso")
     static let pairing = URL.applicationSupportDirectory.appending(path: "DevicePairing.plist")
     static let release = URL(string: "https://cloud-images.ubuntu.com/releases/noble/release/")!
     static let filename = "ubuntu-24.04-server-cloudimg-arm64.img"
@@ -15,6 +16,29 @@ enum GuestDisk {
     static var isInstalled: Bool {
         let files = FileManager.default
         return files.fileExists(atPath: disk.path) && files.fileExists(atPath: vars.path)
+    }
+
+    static let desktopSetupCommand = #"""
+    sudo /bin/sh -c 'm=$(mktemp -d); mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m" && /bin/bash "$m/setup.sh"; r=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$r"'
+    """#
+
+    static func prepareDesktopMedia(enabled: Bool) throws {
+        guard let template = Bundle.main.url(forResource: "Desktop", withExtension: "iso") else {
+            throw SetupError.message("The desktop setup disk is missing from this build.")
+        }
+        var contents = try Data(contentsOf: template)
+        guard contents.count > 32_768 else { throw SetupError.message("The desktop setup disk is incomplete.") }
+        // ISO 9660 leaves the first 32 KiB available as a system area.
+        contents[0] = enabled ? 0x31 : 0x30
+        if FileManager.default.fileExists(atPath: desktopMedia.path) {
+            // Keep the inode attached to the VM across boots in this process.
+            let handle = try FileHandle(forWritingTo: desktopMedia)
+            defer { try? handle.close() }
+            try handle.write(contentsOf: contents)
+            try handle.truncate(atOffset: UInt64(contents.count))
+        } else {
+            try contents.write(to: desktopMedia, options: .completeFileProtectionUntilFirstUserAuthentication)
+        }
     }
 
     static func install(password: String, status: @escaping @MainActor (String) -> Void) async throws {

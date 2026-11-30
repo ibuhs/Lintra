@@ -96,6 +96,8 @@ static uint64_t tick_locked(HvMachine *m, HvCpu *cpu) {
     hv_pl031_tick(b->rtc);
     if (b->poll) b->poll();
     hv_xhci_poll(b->usb);
+    hv_virtio_input_poll(b->keyboard);
+    hv_virtio_input_poll(b->tablet);
     if (b->hda) hv_hda_poll(b->hda);
     if (b->snd) hv_virtio_snd_poll(b->snd);
     return deadline;
