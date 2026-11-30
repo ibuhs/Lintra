@@ -7,7 +7,7 @@ import idevice
 // The pairing queue owns the host handle and both sockets. Cancellation only
 // shuts down the connected socket while its descriptor is protected by the lock.
 final class LocalPairingListener: @unchecked Sendable {
-    static let name = "ubuntuiOS"
+    static let name = "Ubuntu iOS"
     static let serviceType = "_remotepairing-pairable-host._tcp."
 
     let serviceID: String

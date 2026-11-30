@@ -1,6 +1,6 @@
 # Third-party notices
 
-ubuntuiOS includes a modified copy of the WindowsiOS and Henge ARM64 VM sources. The repository is licensed under GPL-2.0-or-later. The JIT helper uses StikJIT 2.0.1. On-device pairing uses idevice from the same pinned release under the [MIT license](Resources/idevice-LICENSE.txt). The optional embedded packet tunnel adapts LocalDevVPN by the SideStore Team, with contributions from Stossy11 and Magesh K, under the [StosVPN License](Tunnel/LocalDevVPN-LICENSE.txt). EDK2 firmware and its license are supplied from Homebrew QEMU at build time. The app downloads the Ubuntu guest from Canonical during setup.
+Ubuntu iOS includes a modified copy of the WindowsiOS and Henge ARM64 VM sources. The repository is licensed under GPL-2.0-or-later. The JIT helper uses StikJIT 2.0.1. On-device pairing uses idevice from the same pinned release under the [MIT license](Resources/idevice-LICENSE.txt). The optional embedded packet tunnel adapts LocalDevVPN by the SideStore Team, with contributions from Stossy11 and Magesh K, under the [StosVPN License](Tunnel/LocalDevVPN-LICENSE.txt). EDK2 firmware and its license are supplied from Homebrew QEMU at build time. The app downloads the Ubuntu guest from Canonical during setup.
 
 The inherited WindowsiOS notices are reproduced below to preserve the original attributions and license text. References to Windows, its drivers, and Windows applications describe the original project.
 

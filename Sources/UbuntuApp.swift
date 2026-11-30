@@ -57,7 +57,7 @@ private struct UbuntuHome: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemBackground))
-            .navigationTitle("ubuntuiOS")
+            .navigationTitle("Ubuntu iOS")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if model.installed {
@@ -85,7 +85,7 @@ private struct UbuntuHome: View {
                 model.error = error.localizedDescription
             }
         }
-        .alert("ubuntuiOS", isPresented: Binding(
+        .alert("Ubuntu iOS", isPresented: Binding(
             get: { model.error != nil },
             set: { if !$0 { model.error = nil } }
         )) {

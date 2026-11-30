@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="ubuntuiOS app icon" width="104">
+  <img src="Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Ubuntu iOS app icon" width="104">
 </p>
 
-<h1 align="center">ubuntuiOS</h1>
+<h1 align="center">Ubuntu iOS</h1>
 
 <p align="center"><strong>Ubuntu Server on your iPhone or iPad.</strong></p>
 
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/iphone-setup.png" alt="ubuntuiOS on iPhone with Install Ubuntu and Developer Connection controls" width="189">
+  <img src="docs/images/iphone-setup.png" alt="Ubuntu iOS on iPhone with Install Ubuntu and Developer Connection controls" width="189">
   <img src="docs/images/iphone-console.png" alt="Edge-to-edge Ubuntu ARM64 shell on iPhone with floating controls" width="189">
   <img src="docs/images/duo-console.png" alt="iPhone Duo split with the Ubuntu console on top and the keyboard below" width="282">
 </p>
@@ -28,7 +28,7 @@
 
 ## Ubuntu on device
 
-- **Install from Canonical.** ubuntuiOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
+- **Install from Canonical.** Ubuntu iOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
 - **Keep your work between boots.** Your disk and UEFI settings stay in the app’s local container. The guest uses VirtIO networking with user-mode NAT.
 - **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and the keyboard opens below it.
 - **Enable JIT on the device.** On iOS 27 or later, pair from Developer Mode with a PIN. On iOS 26, import an existing pairing record.
@@ -38,18 +38,18 @@
 </p>
 <p align="center"><sub>Ubuntu console and full keyboard on iPad in landscape</sub></p>
 
-The screenshots show ubuntuiOS in iOS Simulator. The console displays output from a verified ARM64 guest session, and the Duo screenshot uses simulated half-open posture. Ubuntu boot, login, and shell command execution were also verified on a physical iPhone Duo using debugger-assisted JIT.
+The screenshots show Ubuntu iOS in iOS Simulator. The console displays output from a verified ARM64 guest session, and the Duo screenshot uses simulated half-open posture. Ubuntu boot, login, and shell command execution were also verified on a physical iPhone Duo using debugger-assisted JIT.
 
 ## Quick start
 
 Use an ARM64 iPhone or iPad running iOS or iPadOS 26 or later. Install a development-signed build and enable **Developer Mode**.
 
-1. Open **ubuntuiOS → Install Ubuntu** and choose a password of at least four characters for the `ubuntu` user. Allow the download and disk preparation to finish.
+1. Open **Ubuntu iOS → Install Ubuntu** and choose a password of at least four characters for the `ubuntu` user. Allow the download and disk preparation to finish.
 2. In **Developer Connection**, pair the device and enable JIT.
-   - **iOS 27 or later.** On Wi-Fi, tap **Pair This Device** and allow Local Network access. In **Settings → Privacy & Security → Developer Mode**, tap **Pair with ubuntuiOS** and enter the PIN shown by the app. Return to ubuntuiOS and approve the VPN configuration when prompted.
+   - **iOS 27 or later.** On Wi-Fi, tap **Pair This Device** and allow Local Network access. In **Settings → Privacy & Security → Developer Mode**, tap **Pair with Ubuntu iOS** and enter the PIN shown by the app. Return to Ubuntu iOS and approve the VPN configuration when prompted.
    - **iOS 26 or an existing pairing record.** Tap **Pairing Record**, select the record for this device, and tap **Enable JIT** if needed.
-   - **External VPN build.** Tap **Connect LocalDevVPN**, then return to ubuntuiOS.
-3. Tap **Start Ubuntu**, open the keyboard, and sign in as `ubuntu` with the password you chose. First boot can take longer while cloud-init prepares the guest. Shut down with **Ubuntu Options → Shut Down Ubuntu** or `sudo poweroff`. **Back to ubuntuiOS** returns to the launcher while the VM keeps running.
+   - **External VPN build.** Tap **Connect LocalDevVPN**, then return to Ubuntu iOS.
+3. Tap **Start Ubuntu**, open the keyboard, and sign in as `ubuntu` with the password you chose. First boot can take longer while cloud-init prepares the guest. Shut down with **Ubuntu Options → Shut Down Ubuntu** or `sudo poweroff`. **Back to Ubuntu iOS** returns to the launcher while the VM keeps running.
 
 ## Build from source
 
@@ -87,7 +87,7 @@ To boot a prepared raw ARM64 disk with the macOS test runner, install `libslirp`
 
 | Project | Contribution | Source |
 | --- | --- | --- |
-| **WindowsiOS** by Ammaar Reshi and contributors | The ARM64 VM and virtual hardware ubuntuiOS adapts, including UEFI, ACPI, NVMe, and the Windows 11 Local setup that informed on-device pairing. | [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) |
+| **WindowsiOS** by Ammaar Reshi and contributors | The ARM64 VM and virtual hardware Ubuntu iOS adapts, including UEFI, ACPI, NVMe, and the Windows 11 Local setup that informed on-device pairing. | [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) |
 | **Henge / HengeVM** by Levii and contributors | The foundational ARM64 dynamic translator, software MMU, and iOS JIT integration. | [Henge](https://github.com/Leviidev/Henge) · [Community work in PR #7](https://github.com/Leviidev/Henge/pull/7) |
 | **Husk** by Levii and contributors | Upstream work on JIT, on-device pairing, and iOS dependency builds. | [Husk](https://github.com/Leviidev/Husk) |
 | **Vehla for iOS and Cast** | The design reference for the Liquid Glass interface, keyboard, and hinge-aware layout. | [Vehla](https://vehla.app/) |
@@ -99,7 +99,7 @@ To boot a prepared raw ARM64 disk with the macOS test runner, install `libslirp`
 | --- | --- | --- |
 | **StikDebug and StikJIT** | The on-device debugger workflow and the StikJIT framework used by the bundled JIT helper. | [StikDebug](https://github.com/StikDebug/StikDebug) · [StikJIT 2.0.1](https://github.com/StikDebug/StikJIT/releases/tag/2.0.1) |
 | **idevice** by Jackson Coxson and contributors | The remote-pairing protocol implementation. | [idevice](https://github.com/jkcoxson/idevice) · [Bundled notice](Resources/idevice-LICENSE.txt) |
-| **LocalDevVPN / StosVPN** by the SideStore Team, with work by Stossy11 and Magesh K | ubuntuiOS uses LocalDevVPN code for its optional embedded packet tunnel. The external build connects through LocalDevVPN. | [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) · [Source fork](https://github.com/seomin0610/LocalDevVPN) · [Bundled license](Tunnel/LocalDevVPN-LICENSE.txt) |
+| **LocalDevVPN / StosVPN** by the SideStore Team, with work by Stossy11 and Magesh K | Ubuntu iOS uses LocalDevVPN code for its optional embedded packet tunnel. The external build connects through LocalDevVPN. | [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) · [Source fork](https://github.com/seomin0610/LocalDevVPN) · [Bundled license](Tunnel/LocalDevVPN-LICENSE.txt) |
 | **Canonical Ubuntu and cloud-init** | The Ubuntu Server 24.04 LTS ARM64 guest image and NoCloud first-boot account setup. | [Ubuntu cloud images](https://cloud-images.ubuntu.com/releases/noble/release/) · [cloud-init NoCloud](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html) |
 | **TianoCore EDK2 and QEMU** | ArmVirt UEFI firmware staged from the QEMU distribution at build time and format documentation used for image conversion. | [EDK2 ArmVirtPkg](https://github.com/tianocore/edk2/tree/master/ArmVirtPkg) · [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html) |
 | **libslirp, GLib, proxy-libintl, libffi, PCRE2, and zlib** | User-mode networking, its supporting libraries, and compressed QCOW2 cluster decoding. | [libslirp release mirror](https://github.com/utmapp/libslirp/releases/tag/v4.9.1-release-mirror) · [GLib](https://docs.gtk.org/glib/) · [proxy-libintl](https://github.com/frida/proxy-libintl) · [libffi](https://github.com/libffi/libffi) · [PCRE2](https://github.com/PCRE2Project/pcre2) · [zlib](https://zlib.net/) |
@@ -108,4 +108,4 @@ The build uses Xcode, Homebrew, XcodeGen, Meson, Ninja, pkgconf, and Python. The
 
 ## License
 
-ubuntuiOS project code is licensed under the **GNU General Public License, version 2 or later** (`GPL-2.0-or-later`). GPLv3 is among the versions permitted by that grant for code covered by it. Third-party components carry their respective licenses and notices. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [GPL-2.0-or-later reference](https://spdx.org/licenses/GPL-2.0-or-later.html)
+Ubuntu iOS project code is licensed under the **GNU General Public License, version 2 or later** (`GPL-2.0-or-later`). GPLv3 is among the versions permitted by that grant for code covered by it. Third-party components carry their respective licenses and notices. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [GPL-2.0-or-later reference](https://spdx.org/licenses/GPL-2.0-or-later.html)

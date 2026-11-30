@@ -34,12 +34,12 @@ targets:
     info:
       path: ios/App-Info.plist
       properties:
-        CFBundleDisplayName: ubuntuiOS
+        CFBundleDisplayName: Ubuntu iOS
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         CFBundleURLTypes:
-          - CFBundleURLName: ubuntuiOS Developer Connection
+          - CFBundleURLName: Ubuntu iOS Developer Connection
             CFBundleURLSchemes: [ubuntuios]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -51,7 +51,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocalNetworkUsageDescription: ubuntuiOS uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
+        NSLocalNetworkUsageDescription: Ubuntu iOS uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
         NSBonjourServices: [_remotepairing._tcp, _remotepairing-pairable-host._tcp]
         BGTaskSchedulerPermittedIdentifiers: [$(UBUNTUIOS_BUNDLE_ID).pairing]
         UIBackgroundModes: [processing]
@@ -106,7 +106,7 @@ targets:
     info:
       path: ios/JITHelper-Info.plist
       properties:
-        CFBundleDisplayName: ubuntuiOS JIT Helper
+        CFBundleDisplayName: Ubuntu iOS JIT Helper
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EXAppExtensionAttributes:

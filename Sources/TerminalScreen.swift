@@ -143,7 +143,7 @@ struct TerminalSessionView: View {
                         Button("Shut Down Ubuntu", systemImage: "power", action: shutdown)
                         Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
                     }
-                    Button("Back to ubuntuiOS", systemImage: "chevron.backward") { dismiss() }
+                    Button("Back to Ubuntu iOS", systemImage: "chevron.backward") { dismiss() }
                 } label: {
                     controlIcon("ellipsis")
                 }

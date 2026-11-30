@@ -20,7 +20,7 @@ enum LocalTunnel {
             let configuration = NETunnelProviderProtocol()
             configuration.providerBundleIdentifier = providerID
             configuration.serverAddress = "10.7.0.1"
-            manager.localizedDescription = "ubuntuiOS"
+            manager.localizedDescription = "Ubuntu iOS"
             manager.protocolConfiguration = configuration
         }
 
