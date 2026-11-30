@@ -3,6 +3,12 @@ import CryptoKit
 import Foundation
 
 enum GuestPassword {
+    static let minimumLength = 4
+
+    static func isValid(_ password: String) -> Bool {
+        password.count >= minimumLength && password.utf8.count <= 72 && !password.utf8.contains(0)
+    }
+
     static func hash(_ password: String, salt: String = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16))) -> String {
         let password = Array(password.utf8)
         let saltBytes = Array(salt.utf8)

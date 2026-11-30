@@ -315,7 +315,7 @@ private struct InstallSheet: View {
                 } header: {
                     Text("Guest Login")
                 } footer: {
-                    Text("Use a passphrase of at least 12 characters. It unlocks your local Ubuntu console.")
+                    Text("Use at least \(GuestPassword.minimumLength) characters to unlock your local Ubuntu console.")
                 }
                 Section {
                     Text("Download Ubuntu Server 24.04 LTS from Canonical. The virtual disk grows as you use it, up to 16 GiB.")
@@ -334,7 +334,7 @@ private struct InstallSheet: View {
                         password = ""
                         dismiss()
                     }
-                    .disabled(!(12...72).contains(password.utf8.count) || password.utf8.contains(0))
+                    .disabled(!GuestPassword.isValid(password))
                 }
             }
         }

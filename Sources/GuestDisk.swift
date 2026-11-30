@@ -18,6 +18,9 @@ enum GuestDisk {
     }
 
     static func install(password: String, status: @escaping @MainActor (String) -> Void) async throws {
+        guard GuestPassword.isValid(password) else {
+            throw SetupError.message("Choose a password with at least \(GuestPassword.minimumLength) characters and at most 72 UTF-8 bytes.")
+        }
         let (manifest, response) = try await URLSession.shared.data(from: release.appending(path: "SHA256SUMS"))
         try verifyResponse(response)
         guard let expected = String(decoding: manifest, as: UTF8.self).split(whereSeparator: \.isNewline)

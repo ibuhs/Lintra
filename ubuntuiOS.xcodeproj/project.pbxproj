@@ -12,6 +12,7 @@
 		2040E7B2C6D0433C53B0BCCB /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0056B23E2937952B396116BA /* JITService.swift */; };
 		28AE5894875D8BA75B9D0F6C /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF1660DA01870A56C1979890 /* Metal.framework */; };
 		2C00F9DBC892B39FF3797B55 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF5F673CAB1CF89885223969 /* ImageIO.framework */; };
+		31C9105CE69C33A323982F25 /* TerminalKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0755769E9CF977B006D781B /* TerminalKey.swift */; };
 		33CBAB0FAC1559011EA6019F /* Firmware in Resources */ = {isa = PBXBuildFile; fileRef = 88FA4920C3506007FD8A746E /* Firmware */; };
 		351E690B819FC81E02E430DA /* JITHelperSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA1B80128F604B1A714CE23 /* JITHelperSession.swift */; };
 		44F81E11872DCD7A94089C73 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE7AE78C386A38E6256F1AA1 /* QuartzCore.framework */; };
@@ -36,6 +37,7 @@
 		A34B96C03A496A7DBA538DC7 /* CFNetwork.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D83BFBA55FA43FA44AB1ECBB /* CFNetwork.framework */; };
 		A46CE093B2EFAD0D4B797D53 /* GuestDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B40B9E2B0432471DEA75885 /* GuestDisk.swift */; };
 		A4B0CF471A2A756E6A471325 /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0056B23E2937952B396116BA /* JITService.swift */; };
+		A8CE682494BDC8BD19B75E93 /* TerminalKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E7F03716D5CA0DF7B88670B /* TerminalKeyboardView.swift */; };
 		BB735072704E442DD9D03DE3 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B039BB98945888ADA744C00A /* libz.tbd */; };
 		C8A7F22A56EEAD650F4E8DFD /* StikJIT.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B9018829F35C0FADE7DDE130 /* StikJIT.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CF53614F68DF8371AD39542B /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 9DB59B0AD1AE16A939720976 /* henge-jit.js */; };
@@ -90,6 +92,7 @@
 		188A546E26546A612C1E74FC /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
 		24E7A2E53696B926089431B2 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		2E07492AA4EF2963DF74C049 /* idevice-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "idevice-LICENSE.txt"; sourceTree = "<group>"; };
+		2E7F03716D5CA0DF7B88670B /* TerminalKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalKeyboardView.swift; sourceTree = "<group>"; };
 		3E2B890031FF0E2E34182A8D /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		3F827962899DAB9C986CDDF6 /* UbuntuVM.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = UbuntuVM.c; sourceTree = "<group>"; };
 		401F1369731FE38F82FD504A /* winios_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = winios_jit.h; sourceTree = "<group>"; };
@@ -120,6 +123,7 @@
 		DF5F673CAB1CF89885223969 /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
 		EC2F42770EFDBC1E179F440C /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		EEFCB251BBCF79B4B64ED831 /* JITExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITExtension.swift; sourceTree = "<group>"; };
+		F0755769E9CF977B006D781B /* TerminalKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalKey.swift; sourceTree = "<group>"; };
 		F8FD44C95C225720843D37F7 /* UbuntuiOSJITHelper.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = UbuntuiOSJITHelper.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -162,6 +166,8 @@
 				9DA9001D831690337A8BE407 /* LocalDevicePairing.swift */,
 				7BA39C5183F8A6C60FA6EE96 /* LocalPairingListener.swift */,
 				0064B604D23551EED5AF682F /* LocalTunnel.swift */,
+				F0755769E9CF977B006D781B /* TerminalKey.swift */,
+				2E7F03716D5CA0DF7B88670B /* TerminalKeyboardView.swift */,
 				11DD833C2C8E54D01CC3B39A /* TerminalScreen.swift */,
 				578C54879CC853F252F1A03B /* UbuntuApp.swift */,
 				1032AEA76928653AB9BC19E3 /* UbuntuModel.swift */,
@@ -372,6 +378,8 @@
 				6711F85034371E4D7F3AC8EF /* LocalDevicePairing.swift in Sources */,
 				67C996E55AF083FA1F959288 /* LocalPairingListener.swift in Sources */,
 				7B258840FA80238A53344F96 /* LocalTunnel.swift in Sources */,
+				31C9105CE69C33A323982F25 /* TerminalKey.swift in Sources */,
+				A8CE682494BDC8BD19B75E93 /* TerminalKeyboardView.swift in Sources */,
 				86A170908A906F9A606BF77B /* TerminalScreen.swift in Sources */,
 				6506B8933F7D4C47DF0D7230 /* UbuntuApp.swift in Sources */,
 				9AAF6A1E470CD78EBE9A7FE6 /* UbuntuModel.swift in Sources */,

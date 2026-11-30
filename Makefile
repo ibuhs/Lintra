@@ -105,3 +105,10 @@ clean:
 	rm -rf $(B)
 
 .PHONY: all test-core ios-lib clean
+
+$(B)/test_terminal_keys: Sources/TerminalKey.swift Sources/GuestPassword.swift tests/test_terminal_keys.swift | $(B)
+	xcrun swiftc -module-cache-path $(B)/SwiftModuleCache $^ -o $@
+
+.PHONY: test-terminal
+test-terminal: $(B)/test_terminal_keys
+	$(B)/test_terminal_keys
