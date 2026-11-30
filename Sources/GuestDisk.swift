@@ -4,8 +4,42 @@ import Foundation
 import Network
 import ZIPFoundation
 
+enum GuestInstallProgress: Equatable, Sendable {
+    case downloading(percent: Int? = nil)
+    case verifying
+    case preparing
+    case cancelling
+
+    var title: String {
+        switch self {
+        case .downloading: "Downloading…"
+        case .verifying: "Verifying…"
+        case .preparing: "Preparing VM…"
+        case .cancelling: "Cancelling…"
+        }
+    }
+
+    var percent: Int? {
+        if case .downloading(let percent) = self { return percent }
+        return nil
+    }
+}
+
+private final class GuestDownloadTaskObserver: NSObject, URLSessionTaskDelegate {
+    private let tasks: AsyncStream<URLSessionTask>.Continuation
+
+    init(tasks: AsyncStream<URLSessionTask>.Continuation) {
+        self.tasks = tasks
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        tasks.yield(task)
+        tasks.finish()
+    }
+}
+
 enum DesktopSetupOption: String, CaseIterable {
-    case xfce, gnome, display, resize, store
+    case xfce, gnome, display, resize, store, wayland
 
     var title: String {
         switch self {
@@ -14,6 +48,7 @@ enum DesktopSetupOption: String, CaseIterable {
         case .display: "Update Display Modes"
         case .resize: "Set Up Display Resizing"
         case .store: "Install App Store"
+        case .wayland: "Try GNOME on Wayland"
         }
     }
 
@@ -22,6 +57,7 @@ enum DesktopSetupOption: String, CaseIterable {
         case .display: "Updating display modes…"
         case .resize: "Setting up display resizing…"
         case .store: "Installing Ubuntu’s app store…"
+        case .wayland: "Starting GNOME on Wayland…"
         case .xfce, .gnome: "Installing \(title)…"
         }
     }
@@ -398,7 +434,9 @@ struct GuestDisk {
         try handle.write(contentsOf: block)
     }
 
-    func install(username: String, password: String, status: @escaping @MainActor (String) -> Void) async throws {
+    func install(
+        username: String, password: String, status: @escaping @MainActor @Sendable (GuestInstallProgress) -> Void
+    ) async throws {
         let createsAccount = !release.usesFirstBootWizard && !release.hasBuiltInInterface
         guard !createsAccount || GuestUsername.canCreate(username) else {
             throw SetupError.message("Choose a username for your regular guest account.")
@@ -410,10 +448,10 @@ struct GuestDisk {
             throw SetupError.message("Import a prepared UEFI ARM64 disk for \(release.name).")
         }
         let expected = try await image.expectedDigest()
-        let (download, response) = try await URLSession.shared.download(from: image.url)
+        let (download, response) = try await downloadImage(from: image.url, status: status)
         defer { try? FileManager.default.removeItem(at: download) }
         try image.verify(response, allowMirror: image.allowsImageMirrors)
-        await status("Verifying \(release.name)…")
+        await status(.verifying)
         let source = try FileHandle(forReadingFrom: download)
         defer { try? source.close() }
         var sha256 = SHA256()
@@ -429,7 +467,7 @@ struct GuestDisk {
             throw SetupError.message("The download did not match the publisher’s checksum. Try again.")
         }
 
-        await status(release.hasBuiltInInterface ? "Preparing the LineageOS system and data disks…" : "Preparing the \(release.name) disk…")
+        await status(.preparing)
         try withStaging { stage in
             let output = stage.appending(path: "ubuntu.img")
             if release.hasBuiltInInterface {
@@ -447,6 +485,40 @@ struct GuestDisk {
                 try writeSeed(username: username, password: password, to: stage.appending(path: "seed.iso"))
                 try Data(username.utf8).write(to: stage.appending(path: "username"),
                                               options: .completeFileProtectionUntilFirstUserAuthentication)
+            }
+        }
+    }
+
+    private func downloadImage(
+        from url: URL, status: @escaping @MainActor @Sendable (GuestInstallProgress) -> Void
+    ) async throws -> (URL, URLResponse) {
+        let (tasks, continuation) = AsyncStream<URLSessionTask>.makeStream()
+        let observer = GuestDownloadTaskObserver(tasks: continuation)
+        let session = URLSession(configuration: .default, delegate: observer, delegateQueue: nil)
+        defer {
+            continuation.finish()
+            session.finishTasksAndInvalidate()
+        }
+        async let _: Void = Self.reportDownloadProgress(tasks, status: status)
+        return try await session.download(from: url)
+    }
+
+    private static func reportDownloadProgress(
+        _ tasks: AsyncStream<URLSessionTask>, status: @MainActor @Sendable (GuestInstallProgress) -> Void
+    ) async {
+        for await task in tasks {
+            var previousPercent: Int?
+            while !Task.isCancelled && (task.state == .running || task.state == .suspended) {
+                let expected = task.countOfBytesExpectedToReceive
+                if expected > 0 {
+                    let fraction = Double(task.countOfBytesReceived) / Double(expected)
+                    let percent = Int(min(1, max(0, fraction)) * 100)
+                    if percent != previousPercent {
+                        previousPercent = percent
+                        await status(.downloading(percent: percent))
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(250))
             }
         }
     }

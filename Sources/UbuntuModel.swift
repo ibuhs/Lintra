@@ -16,6 +16,11 @@ struct GuestAccountRename {
     var submitted = false
 }
 
+struct GuestInstallation {
+    let release: GuestRelease
+    var progress: GuestInstallProgress = .downloading()
+}
+
 @MainActor @Observable
 final class UbuntuModel {
     private(set) var installedReleases = Set(GuestRelease.allCases.filter { GuestDisk(release: $0).isInstalled })
@@ -27,6 +32,7 @@ final class UbuntuModel {
     private(set) var jitReady = false
     private(set) var running = false
     private(set) var activity: String?
+    private(set) var installation: GuestInstallation?
     private(set) var console = ""
     private(set) var desktopBoot = false
     private(set) var desktopReady = false
@@ -73,6 +79,9 @@ final class UbuntuModel {
     var showsUbuntuDesktopOptions: Bool { activeRelease?.isUbuntu == true }
     var canRunDesktopSetup: Bool {
         running && desktopBoot && activeRelease?.hasBuiltInInterface == false && desktopSetupAttempt == nil && consoleAtShell
+    }
+    var canShowDesktopLog: Bool {
+        showsUbuntuDesktopOptions && desktopReady && canRunDesktopSetup && accountRename == nil
     }
     private var consoleAtShell: Bool {
         guard
@@ -189,12 +198,16 @@ final class UbuntuModel {
     func install(_ release: GuestRelease, username: String, password: String) {
         guard !installedReleases.contains(release), !busy, !running else { return }
         let disk = GuestDisk(release: release)
-        activity = "Downloading \(release.title)…"
+        installation = GuestInstallation(release: release)
         diskTask = Task {
-            defer { diskTask = nil; activity = nil }
+            defer {
+                diskTask = nil
+                installation = nil
+            }
             do {
-                try await disk.install(username: username, password: password) { status in
-                    self.activity = status
+                try await disk.install(username: username, password: password) { progress in
+                    guard self.installation?.progress != .cancelling else { return }
+                    self.installation?.progress = progress
                 }
                 if disk.isInstalled {
                     installedReleases.insert(release)
@@ -211,7 +224,11 @@ final class UbuntuModel {
     func cancelInstall() {
         guard installing else { return }
         diskTask?.cancel()
-        activity = "Cancelling…"
+        if installation != nil {
+            installation?.progress = .cancelling
+        } else {
+            activity = "Cancelling…"
+        }
     }
 
     func hasGuestFiles(_ release: GuestRelease) -> Bool {
@@ -442,7 +459,8 @@ final class UbuntuModel {
     }
 
     func runDesktopSetup(_ option: DesktopSetupOption) {
-        guard canRunDesktopSetup, let activeRelease else { return }
+        guard canRunDesktopSetup, let activeRelease,
+              option != .wayland || activeRelease == .noble else { return }
         error = nil
         let attempt = DesktopSetupAttempt(id: UUID(), option: option)
         desktopSetupAttempt = attempt
@@ -538,6 +556,11 @@ final class UbuntuModel {
 
     func shutdown() { ubuntu_shutdown() }
     func forceStop() { ubuntu_force_stop() }
+
+    func showDesktopLog() {
+        guard canShowDesktopLog else { return }
+        send(#"systemctl --user --failed --no-pager; journalctl --user -b --no-pager -o cat -n 16 -u 'org.gnome.Shell@*.service' -u 'gnome-session-*.service'"# + "\r")
+    }
 
     func checkpoint() {
         guard running else { return }

@@ -228,7 +228,9 @@ private struct UbuntuHome: View {
     private var classicHome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                if let activity = model.activity {
+                if let installation = model.installation {
+                    activityStatus("\(installation.release.name) · \(installation.progress.title)")
+                } else if let activity = model.activity {
                     activityStatus(activity)
                 }
                 ForEach(GuestRelease.allCases) { release in
@@ -353,6 +355,7 @@ private struct UbuntuHome: View {
         let running = model.running && model.activeRelease == release
         let hasFiles = model.hasGuestFiles(release)
         let canImport = !installed && !release.hasBuiltInInterface && release.installer != nil
+        let installation = model.installation
         return GuestCatalogCard(release: release, installed: installed, running: running, hasOptions: hasFiles || canImport) {
             if installed && !release.hasBuiltInInterface {
                 Button {
@@ -375,7 +378,9 @@ private struct UbuntuHome: View {
                     .disabled(!model.canDelete(release))
             }
         } actions: {
-            if running {
+            if let installation, installation.release == release {
+                cardInstallationStatus(installation)
+            } else if running {
                 if release.usesFirstBootWizard || model.desktopBoot {
                     cardButton(release.hasBuiltInInterface ? "Open" : "Desktop", symbol: "desktopcomputer",
                                accessibility: "Open \(release.name) Display", action: openDesktop)
@@ -409,6 +414,45 @@ private struct UbuntuHome: View {
                 }
                 .disabled(model.busy || model.running)
             }
+        }
+    }
+
+    private func cardInstallationStatus(_ installation: GuestInstallation) -> some View {
+        let progress = installation.progress
+        return HStack(spacing: 8) {
+            VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                    if let percent = progress.percent {
+                        Text(progress.title)
+                        Spacer(minLength: 0)
+                        Text((Double(percent) / 100).formatted(.percent))
+                            .monospacedDigit()
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(progress.title)
+                    }
+                }
+                if let percent = progress.percent {
+                    ProgressView(value: Double(percent), total: 100)
+                }
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(.black)
+            .tint(.black)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(installation.release.name) \(progress.title)")
+            .accessibilityValue(progress.percent.map { (Double($0) / 100).formatted(.percent) } ?? "")
+
+            Button("Cancel \(installation.release.name) installation", systemImage: "xmark", role: .cancel,
+                   action: model.cancelInstall)
+                .labelStyle(.iconOnly)
+                .buttonStyle(GuestCardButtonStyle(primary: false))
+                .frame(width: 44)
+                .disabled(progress == .cancelling)
         }
     }
 

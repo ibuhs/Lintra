@@ -16,6 +16,11 @@ struct TerminalScreen: View {
         }
     }
 
+    private var desktopLogAction: (() -> Void)? {
+        guard model.running, model.desktopBoot, model.desktopReady, model.showsUbuntuDesktopOptions else { return nil }
+        return { model.showDesktopLog() }
+    }
+
     var body: some View {
         TerminalSessionView(
             text: model.console, running: model.running, send: model.send,
@@ -30,6 +35,8 @@ struct TerminalScreen: View {
                                        runningOption: model.desktopSetupAttempt?.option,
                                        run: model.runDesktopSetup)
                 : nil,
+            showDesktopLog: desktopLogAction,
+            canShowDesktopLog: model.canShowDesktopLog,
             openDesktop: openDesktop
         )
         .onDisappear(perform: model.checkpoint)
@@ -78,6 +85,8 @@ struct TerminalSessionView: View {
     var accountRename: AccountRenameControls? = nil
     var canChangeGuestPassword = false
     var desktopSetup: DesktopSetupControls? = nil
+    var showDesktopLog: (() -> Void)? = nil
+    var canShowDesktopLog = false
     var openDesktop: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -298,6 +307,10 @@ struct TerminalSessionView: View {
                         .disabled(!canChangeGuestPassword)
                         if let openDesktop {
                             Button("Open Desktop", systemImage: "desktopcomputer", action: openDesktop)
+                        }
+                        if let showDesktopLog {
+                            Button("Show Desktop Log", systemImage: "doc.text", action: showDesktopLog)
+                                .disabled(!canShowDesktopLog)
                         }
                         if let desktopSetup {
                             Menu("Enter Setup Command", systemImage: "text.cursor") {

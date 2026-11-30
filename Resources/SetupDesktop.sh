@@ -58,10 +58,13 @@ SUBSYSTEM=="drm", ENV{DEVTYPE}=="drm_minor", KERNELS=="simple-framebuffer.0", TA
 UDEV
     attach_virtual_display
     install -d /etc/systemd/system/gdm.service.d /etc/environment.d
-    cat > /etc/environment.d/90-ubuntuios-graphics.conf <<'ENVIRONMENT'
-MUTTER_DEBUG_DISABLE_HW_CURSORS=1
-LIBGL_ALWAYS_SOFTWARE=1
-ENVIRONMENT
+    {
+        echo 'MUTTER_DEBUG_DISABLE_HW_CURSORS=1'
+        # Noble's Mesa rejects this override when Mutter selects a DRM device.
+        if [[ "$VERSION_CODENAME" == resolute ]]; then
+            echo 'LIBGL_ALWAYS_SOFTWARE=1'
+        fi
+    } > /etc/environment.d/90-ubuntuios-graphics.conf
     cat > /etc/systemd/system/gdm.service.d/90-ubuntuios.conf <<'SYSTEMD'
 [Service]
 EnvironmentFile=/etc/environment.d/90-ubuntuios-graphics.conf
@@ -69,6 +72,39 @@ ExecCondition=/bin/sh -c 'udevadm settle --timeout=10; test "$(head -c 1 /dev/di
 ExecStartPost=-/bin/sh -c '(echo; echo Ubuntu iOS virtual display is active.; echo Ubuntu iOS desktop is ready.) >/dev/ttyAMA0'
 SYSTEMD
     systemctl daemon-reload
+}
+
+select_display_manager() {
+    local package="$1"
+    # The package config otherwise prefers the value from the existing file.
+    printf '%s shared/default-x-display-manager select %s\n' "$package" "$package" | debconf-set-selections &&
+        printf '/usr/sbin/%s\n' "$package" > /etc/X11/default-display-manager &&
+        dpkg-reconfigure -f noninteractive "$package" && systemctl daemon-reload
+}
+
+use_lightdm() {
+    systemctl stop gdm.service && systemctl disable gdm.service &&
+        select_display_manager lightdm && systemctl add-wants multi-user.target lightdm.service &&
+        systemctl start lightdm.service
+}
+
+use_noble_wayland() {
+    if [[ "$VERSION_CODENAME" != noble || ! -x /usr/sbin/gdm3 || ! -f /usr/share/wayland-sessions/ubuntu.desktop ]]; then
+        echo "Install Ubuntu Desktop (GNOME) on Ubuntu 24.04 before switching to Wayland."
+        return 1
+    fi
+
+    configure_wayland
+    systemctl stop lightdm.service
+    if select_display_manager gdm3 && systemctl disable lightdm.service &&
+       systemctl add-wants multi-user.target gdm.service && systemctl start gdm.service; then
+        echo "At the GNOME sign-in screen, select your account and choose Ubuntu from the gear menu."
+        return 0
+    fi
+
+    echo "Could not start GNOME Display Manager. Restoring LightDM."
+    use_lightdm || echo "LightDM could not be restarted. Use the console to check the system journal."
+    return 1
 }
 
 configure_flathub() {
@@ -159,7 +195,7 @@ case "${1:-xfce}" in
         exit 0
         ;;
     display)
-        if [[ "$VERSION_CODENAME" == resolute ]]; then
+        if [[ "$VERSION_CODENAME" == resolute || "$(cat /etc/X11/default-display-manager 2>/dev/null)" == /usr/sbin/gdm3 ]]; then
             configure_wayland
             echo "Display modes updated. Restart Ubuntu to use the new modes."
             exit 0
@@ -170,6 +206,10 @@ case "${1:-xfce}" in
         fi
         configure_lightdm_service
         echo "Display modes updated. Restart Ubuntu to use the new modes."
+        exit 0
+        ;;
+    wayland)
+        use_noble_wayland
         exit 0
         ;;
     resize)
@@ -254,8 +294,12 @@ install_packages "${packages[@]}" "${store_packages[@]}" lightdm lightdm-gtk-gre
     xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev
 
 configure_network
-systemctl add-wants multi-user.target lightdm.service
-systemctl start lightdm.service
+if [[ -L /etc/systemd/system/multi-user.target.wants/gdm.service ]] || systemctl is-active --quiet gdm.service; then
+    use_lightdm
+else
+    systemctl add-wants multi-user.target lightdm.service
+    systemctl start lightdm.service
+fi
 systemctl is-active --quiet lightdm.service
 
 if ! configure_flathub; then
