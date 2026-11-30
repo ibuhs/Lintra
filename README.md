@@ -99,6 +99,8 @@ Lintra verifies publisher checksums for its in-app downloads. Disk import accept
 
 You’ll need a development-signed build, an ARM64 iPhone or iPad on iOS or iPadOS 26 or later, and **Developer Mode** enabled. [Build from source](#build-from-source)
 
+For the SideStore IPA, follow the [StikDebug setup](#build-unsigned-release-ipas) for the developer connection in step 1.
+
 1. **Connect the developer session.** Open **Settings → Developer Connection** in Lintra. On iOS or iPadOS 27 or later, connect to Wi-Fi and tap **Pair This Device**. Allow Local Network access, then enter Lintra’s PIN in **Settings → Privacy & Security → Developer Mode → Pair with Lintra**. On version 26, use **Pairing Record** to import an existing record for the device. Approve the VPN configuration or connect LocalDevVPN. Lintra uses the saved pairing to enable JIT when you reopen the app. Use **Enable JIT** to retry if needed.
 2. **Add a guest.** Find its card by searching or filtering the home screen. Tap **Install** to download an image or choose **⋯ → Import a Prepared Disk** where available. During cloud-image setup, choose a username and a password of at least four characters. Armbian and LineageOS handle setup on first boot. Imported disks use the accounts already on the disk.
 3. **Start the guest.** Tap **Start** for a console or **Desktop** for the graphical session. Lintra enters a saved console username at the login prompt. Enter that account’s password. The first boot may take longer while the guest prepares its disk and account.
@@ -197,6 +199,18 @@ UBUNTUIOS_BUNDLE_ID = your.bundle.id
 ```
 
 Open `ubuntuiOSLocal.xcodeproj` for the embedded VPN or `ubuntuiOS.xcodeproj` for the external VPN. Select the **ubuntuiOS** scheme and your device, then run. Keep **Debug executable** off in the Run scheme so Lintra can use its developer connection for JIT. The build script produces an unsigned Xcode build when you omit `UBUNTUIOS_TEAM`.
+
+### Build unsigned release IPAs
+
+```sh
+./scripts/build.sh --unsigned
+UBUNTUIOS_VPN_MODE=sidestore ./scripts/build.sh
+```
+
+- **`Lintra-v<version>-unsigned.ipa`** keeps the embedded VPN and JIT helper. Development-sign the app and its extensions with a team that supports the Network Extensions capability.
+- **`Lintra-v<version>-SideStore.ipa`** is packaged for SideStore without embedded extensions. Set up StikDebug and your local VPN, then choose **Settings → Developer Connection → Enable JIT with StikDebug**. JIT support depends on your device and OS version. [SideStore JIT setup](https://docs.sidestore.io/docs/advanced/jit)
+
+Both packages are written to `build/releases/`.
 
 ### Verify the engine and keyboard
 

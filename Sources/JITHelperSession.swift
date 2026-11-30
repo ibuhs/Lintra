@@ -24,10 +24,15 @@ final class JITHelperSession {
     private(set) var attached = false
     private(set) var result: Result?
 
+    private static let helperBundleIdentifier = Bundle(
+        url: Bundle.main.bundleURL.appendingPathComponent("Extensions/UbuntuiOSJITHelper.appex")
+    )?.bundleIdentifier
+
+    static var isAvailable: Bool { helperBundleIdentifier != nil }
+
     init(pairingData: Data, update: @escaping @MainActor (String) -> Void) async throws {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Extensions/UbuntuiOSJITHelper.appex")
-        guard let helperID = Bundle(url: url)?.bundleIdentifier else {
-            throw SetupError.message("The JIT helper is missing. Install a copy that keeps the app extensions.")
+        guard let helperID = Self.helperBundleIdentifier else {
+            throw SetupError.message("Enable JIT with StikDebug.")
         }
         let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .ubuntuiOSJIT)
         let clock = ContinuousClock()

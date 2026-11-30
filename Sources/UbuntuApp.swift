@@ -503,7 +503,7 @@ private struct UbuntuHome: View {
             #endif
             VStack(spacing: 0) {
                 #if !targetEnvironment(simulator)
-                if #available(iOS 27.0, *) {
+                if #available(iOS 27.0, *), model.hasJITHelper {
                     Button {
                         model.pairThisDevice()
                     } label: {
@@ -522,44 +522,50 @@ private struct UbuntuHome: View {
                     model.enableJIT()
                 } label: {
                     SettingsRow(
-                        symbol: "bolt", title: model.jitReady ? "JIT Enabled" : "Enable JIT",
-                        subtitle: model.jitReady ? "Ready for this app session" : "Requires Developer Mode and a local developer connection",
-                        accessory: model.jitReady ? "checkmark" : "chevron.right"
+                        symbol: "bolt",
+                        title: model.jitReady ? "JIT Enabled" : (model.hasJITHelper ? "Enable JIT" : "Enable JIT with StikDebug"),
+                        subtitle: model.jitReady ? "Ready for this app session" : (
+                            model.hasJITHelper ? "Requires Developer Mode and a local developer connection" :
+                                "Set up StikDebug and connect your local VPN first."
+                        ),
+                        accessory: model.jitReady ? "checkmark" : (model.hasJITHelper ? "chevron.right" : "arrow.up.forward")
                     )
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy || model.jitReady)
 
-                Divider().padding(.leading, 65)
+                if model.hasJITHelper {
+                    Divider().padding(.leading, 65)
 
-                Button {
-                    importingPairing = true
-                } label: {
-                    SettingsRow(
-                        symbol: "doc", title: "Pairing Record",
-                        subtitle: model.hasPairing ? "Saved · Tap to replace" : "Import from Files", accessory: "chevron.right"
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(model.busy || model.running)
-
-                #if !UBUNTUIOS_EMBEDDED_VPN
-                Divider().padding(.leading, 65)
-
-                Button {
-                    awaitingVPN = true
-                    openURL(URL(string: "localdevvpn://enable?scheme=ubuntuios")!) { accepted in
-                        if !accepted {
-                            awaitingVPN = false
-                            model.error = "Open LocalDevVPN and connect before enabling JIT."
-                        }
+                    Button {
+                        importingPairing = true
+                    } label: {
+                        SettingsRow(
+                            symbol: "doc", title: "Pairing Record",
+                            subtitle: model.hasPairing ? "Saved · Tap to replace" : "Import from Files", accessory: "chevron.right"
+                        )
                     }
-                } label: {
-                    SettingsRow(symbol: "network", title: "Connect LocalDevVPN", subtitle: nil, accessory: "arrow.up.forward")
+                    .buttonStyle(.plain)
+                    .disabled(model.busy || model.running)
+
+                    #if !UBUNTUIOS_EMBEDDED_VPN
+                    Divider().padding(.leading, 65)
+
+                    Button {
+                        awaitingVPN = true
+                        openURL(URL(string: "localdevvpn://enable?scheme=ubuntuios")!) { accepted in
+                            if !accepted {
+                                awaitingVPN = false
+                                model.error = "Open LocalDevVPN and connect before enabling JIT."
+                            }
+                        }
+                    } label: {
+                        SettingsRow(symbol: "network", title: "Connect LocalDevVPN", subtitle: nil, accessory: "arrow.up.forward")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.busy)
+                    #endif
                 }
-                .buttonStyle(.plain)
-                .disabled(model.busy)
-                #endif
             }
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
             #if !targetEnvironment(simulator)

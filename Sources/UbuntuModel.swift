@@ -56,6 +56,14 @@ final class UbuntuModel {
     private var virtualDisplayActive = false
     private var triedSavedPairing = false
 
+    var hasJITHelper: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        JITHelperSession.isAvailable
+        #endif
+    }
+
     #if !targetEnvironment(simulator)
     private var hasXcodeDebugger: Bool {
         ProcessInfo.processInfo.environment["UBUNTUIOS_XCODE_RUN"] == "1" && ubuntu_debugger_attached()
@@ -165,6 +173,11 @@ final class UbuntuModel {
         Self.installTrapGuardIfNeeded()
         while !Task.isCancelled {
             jitReady = ubuntu_jit_available()
+            #if !targetEnvironment(simulator)
+            if !hasJITHelper, jitTask == nil, !jitReady, !hasXcodeDebugger, ubuntu_debugger_attached() {
+                jitReady = ubuntu_enable_jit()
+            }
+            #endif
             if let data = readConsole(), !data.isEmpty {
                 let wasWaitingForLoginPassword = waitingForLoginPassword
                 let result = terminal.append(data)
@@ -330,7 +343,7 @@ final class UbuntuModel {
 
     func pairThisDevice() {
         #if !targetEnvironment(simulator)
-        guard #available(iOS 27.0, *), !busy, !running else { return }
+        guard #available(iOS 27.0, *), hasJITHelper, !busy, !running else { return }
         error = nil
         LocalDevicePairing.shared.start { [weak self] data in
             guard let self else { return }
@@ -344,7 +357,7 @@ final class UbuntuModel {
 
     func enableSavedPairingIfActive() {
         #if !targetEnvironment(simulator)
-        guard hasPairing, !triedSavedPairing, !hasXcodeDebugger,
+        guard hasJITHelper, hasPairing, !triedSavedPairing, !hasXcodeDebugger,
               UIApplication.shared.applicationState == .active else { return }
         enableJIT()
         #endif
@@ -359,9 +372,15 @@ final class UbuntuModel {
             error = "To enable JIT, turn off Debug executable in the Xcode Run scheme and launch Lintra again."
             return
         }
-        if #available(iOS 27.0, *), !hasPairing, !ubuntu_debugger_attached() {
-            pairThisDevice()
-            return
+        if !ubuntu_debugger_attached() {
+            if !hasJITHelper {
+                openStikDebug()
+                return
+            }
+            if #available(iOS 27.0, *), !hasPairing {
+                pairThisDevice()
+                return
+            }
         }
         triedSavedPairing = hasPairing
         LocalDevicePairing.shared.clearStatus()
@@ -372,6 +391,7 @@ final class UbuntuModel {
                 if ubuntu_debugger_attached() {
                     guard ubuntu_enable_jit() else { throw SetupError.message(String(cString: ubuntu_jit_status())) }
                 } else {
+                    guard hasJITHelper else { throw SetupError.message("Enable JIT with StikDebug.") }
                     guard hasPairing else {
                         throw SetupError.message("Pair this device, import a pairing record, or attach with StikDebug.")
                     }
@@ -417,6 +437,38 @@ final class UbuntuModel {
         }
         #endif
     }
+
+    #if !targetEnvironment(simulator)
+    private func openStikDebug() {
+        guard let bundleID = Bundle.main.bundleIdentifier,
+              let scriptURL = Bundle.main.url(forResource: "henge-jit", withExtension: "js"),
+              let script = try? Data(contentsOf: scriptURL) else {
+            error = "Lintra could not load its StikDebug connection settings."
+            return
+        }
+        let scriptData = script.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "="))
+        var request = URLComponents()
+        request.scheme = "stikjit"
+        request.host = "enable-jit"
+        request.queryItems = [
+            URLQueryItem(name: "bundle-id", value: bundleID),
+            URLQueryItem(name: "pid", value: String(getpid())),
+            URLQueryItem(name: "script-data", value: scriptData),
+        ]
+        guard let url = request.url else {
+            error = "Lintra could not open StikDebug."
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if !opened {
+                self.error = "Install and set up StikDebug, then connect your local VPN and try again."
+            }
+        }
+    }
+    #endif
 
     func start(_ release: GuestRelease, desktop: Bool = false, loginOverride: String? = nil) {
         guard canStart(release), let firmware = Bundle.main.url(forResource: "code", withExtension: "fd", subdirectory: "Firmware") else {
