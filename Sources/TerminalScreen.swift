@@ -10,6 +10,7 @@ struct TerminalScreen: View {
             text: model.console, running: model.running, send: model.send,
             shutdown: model.shutdown, forceStop: model.forceStop
         )
+        .onDisappear(perform: model.checkpoint)
     }
 }
 
@@ -23,103 +24,165 @@ struct TerminalSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var halfOpen = false
     @State private var keyboardOverride: InputMode?
+    @State private var controlsExpanded = true
     @State private var confirmForceStop = false
 
     private enum InputMode { case hidden, deck, system }
 
     var body: some View {
-        GeometryReader { window in
-            // Like Cast, follow the hinge in the tall orientation and use a compact dock in landscape.
-            let splitAtHinge = halfOpen && window.size.height >= window.size.width
-            let mode = running ? keyboardOverride ?? (splitAtHinge ? .deck : .hidden) : .hidden
-            NavigationStack {
-                GeometryReader { viewport in
-                    VStack(spacing: 0) {
-                        ConsoleView(text: text, showSystemKeyboard: mode == .system, send: send) { folded in
-                            if halfOpen != folded {
-                                keyboardOverride = nil
-                                halfOpen = folded
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if mode == .deck {
-                            let heights = keyboardHeights(viewport: viewport, window: window, splitAtHinge: splitAtHinge)
-                            TerminalKeyboardDeck(height: heights.keys, send: send) {
-                                keyboardOverride = .system
-                            } hideKeyboard: {
-                                keyboardOverride = .hidden
-                            }
-                            .frame(height: heights.panel)
-                        } else if mode == .system {
-                            TerminalShortcutBar(send: send) {
-                                EmptyView()
-                            } switchKeyboard: {
-                                Button("Terminal Keyboard", systemImage: "keyboard", action: showDeck)
-                                    .labelStyle(.iconOnly)
-                            } hide: {
-                                Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") {
-                                    keyboardOverride = .hidden
-                                }
-                                .labelStyle(.iconOnly)
-                            }
-                            .frame(maxWidth: 840)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .frame(maxWidth: .infinity)
-                            .background(Color(white: 0.11))
-                        }
-                    }
-                }
-                .navigationTitle("Ubuntu Console")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
-                    }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button(mode == .hidden ? "Show Keyboard" : "Hide Keyboard", systemImage: "keyboard") {
-                            keyboardOverride = mode == .hidden ? .deck : .hidden
-                        }
-                        .disabled(!running)
-                        .accessibilityIdentifier("terminal.keyboard.toggle")
-                        Menu("Power", systemImage: "power") {
-                            Button("Shut Down", systemImage: "power", action: shutdown)
-                            Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
-                        }
-                        .disabled(!running)
-                    }
-                }
-                .confirmationDialog("Force stop Ubuntu?", isPresented: $confirmForceStop, titleVisibility: .visible) {
-                    Button("Force Stop", role: .destructive, action: forceStop)
-                } message: {
-                    Text("Ubuntu may lose unsaved work.")
-                }
+        GeometryReader { safeViewport in
+            GeometryReader { viewport in
+                session(size: viewport.size, safe: safeViewport.safeAreaInsets)
             }
+            .ignoresSafeArea(.container)
+        }
+        .background { Color(white: 0.055).ignoresSafeArea() }
+        .preferredColorScheme(.dark)
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .confirmationDialog("Force stop Ubuntu?", isPresented: $confirmForceStop, titleVisibility: .visible) {
+            Button("Force Stop", role: .destructive, action: forceStop)
+        } message: {
+            Text("Ubuntu may lose unsaved work.")
         }
         .onChange(of: running) { _, active in
             if !active { keyboardOverride = nil }
         }
     }
 
-    private func showDeck() { keyboardOverride = .deck }
+    private func session(size: CGSize, safe: EdgeInsets) -> some View {
+        // Match Cast's half-open split in portrait and its overlay keyboard in landscape.
+        let landscape = size.width > size.height
+        let splitAtHinge = halfOpen && !landscape
+        let mode = running ? keyboardOverride ?? (splitAtHinge ? .deck : .hidden) : .hidden
+        let heights = keyboardHeights(size: size, safe: safe, splitAtHinge: splitAtHinge)
+        let dockHeight: CGFloat = mode == .deck ? heights.panel : mode == .system ? 44 : 0
+        let overlaysConsole = mode == .deck && landscape
+        let consoleHeight = overlaysConsole ? size.height : max(1, size.height - dockHeight)
+        let controlsClearance = dockHeight == 0 ? max(safe.bottom, 12) : 8
+        let controlsBottom = dockHeight + controlsClearance
+        let textBottom = controlsClearance + 52 + (overlaysConsole ? dockHeight : 0)
 
-    private func keyboardHeights(viewport: GeometryProxy, window: GeometryProxy, splitAtHinge: Bool) -> (keys: CGFloat, panel: CGFloat) {
-        let width = min(viewport.size.width, 840)
+        return ZStack(alignment: .bottomTrailing) {
+            ConsoleView(
+                text: text, showSystemKeyboard: mode == .system,
+                insets: UIEdgeInsets(
+                    top: max(safe.top, 16), left: max(safe.leading, 12),
+                    bottom: textBottom,
+                    right: max(safe.trailing, 12)
+                ),
+                send: send
+            ) { folded in
+                if halfOpen != folded {
+                    keyboardOverride = nil
+                    halfOpen = folded
+                }
+            }
+            .frame(width: size.width, height: consoleHeight)
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            if mode == .deck {
+                TerminalKeyboardDeck(height: heights.keys, send: send) {
+                    keyboardOverride = .system
+                } hideKeyboard: {
+                    keyboardOverride = .hidden
+                }
+                .padding(.leading, safe.leading)
+                .padding(.trailing, safe.trailing)
+                .frame(height: dockHeight, alignment: .top)
+                .background(Color(white: 0.11).opacity(overlaysConsole ? 0.93 : 1))
+            } else if mode == .system {
+                TerminalShortcutBar(send: send) {
+                    EmptyView()
+                } switchKeyboard: {
+                    Button("Terminal Keyboard", systemImage: "keyboard") { keyboardOverride = .deck }
+                        .labelStyle(.iconOnly)
+                } hide: {
+                    Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") {
+                        keyboardOverride = .hidden
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                .frame(maxWidth: 840)
+                .padding(.leading, max(safe.leading, 8))
+                .padding(.trailing, max(safe.trailing, 8))
+                .frame(maxWidth: .infinity)
+                .frame(height: dockHeight)
+                .background(Color(white: 0.11))
+            }
+
+            floatingControls(mode: mode)
+                .padding(.trailing, max(safe.trailing, 12) + 4)
+                .padding(.bottom, controlsBottom)
+        }
+    }
+
+    private func floatingControls(mode: InputMode) -> some View {
+        HStack(spacing: 4) {
+            if controlsExpanded {
+                if running {
+                    Button {
+                        keyboardOverride = mode == .hidden ? .deck : .hidden
+                    } label: {
+                        controlIcon(mode == .hidden ? "keyboard" : "keyboard.chevron.compact.down")
+                    }
+                    .accessibilityLabel(mode == .hidden ? "Show Keyboard" : "Hide Keyboard")
+                    .accessibilityIdentifier("terminal.keyboard.toggle")
+                }
+
+                Menu {
+                    if running {
+                        Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
+                        Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { keyboardOverride = .hidden }
+                        Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
+                        Divider()
+                    }
+                    Button("Hide Controls", systemImage: "rectangle.dashed") { controlsExpanded = false }
+                    if running {
+                        Divider()
+                        Button("Shut Down Ubuntu", systemImage: "power", action: shutdown)
+                        Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
+                    }
+                    Button("Back to ubuntuiOS", systemImage: "chevron.backward") { dismiss() }
+                } label: {
+                    controlIcon("ellipsis")
+                }
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel("Ubuntu Options")
+                .accessibilityIdentifier("terminal.session.options")
+            } else {
+                Button { controlsExpanded = true } label: { controlIcon("ellipsis") }
+                    .accessibilityLabel("Show Ubuntu Controls")
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .padding(2)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay { Capsule().strokeBorder(.white.opacity(0.13)) }
+        .opacity(controlsExpanded ? 1 : 0.68)
+    }
+
+    private func controlIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+    }
+
+    private func keyboardHeights(size: CGSize, safe: EdgeInsets, splitAtHinge: Bool) -> (keys: CGFloat, panel: CGFloat) {
+        let width = min(max(1, size.width - safe.leading - safe.trailing), 840)
         let row = min(max(width / 14.5 * 1.35, 30), 47)
-        // Keep room for the console in landscape and in small iPad windows.
-        let keys = min(row * 5 + 78, viewport.size.height * 0.64)
-        guard splitAtHinge else { return (keys, keys) }
-
-        let windowFrame = window.frame(in: .global)
-        let hingeY = windowFrame.midY + (window.safeAreaInsets.bottom - window.safeAreaInsets.top) / 2
-        let panel = max(keys, viewport.frame(in: .global).maxY - hingeY)
-        return (keys, panel)
+        let ideal = row * 5 + 78
+        let panel = splitAtHinge ? (size.height / 2).rounded() : min(ideal + safe.bottom, size.height * 0.62)
+        return (min(ideal, max(0, panel - safe.bottom)), panel)
     }
 }
 
 private struct ConsoleView: UIViewRepresentable {
     let text: String
     let showSystemKeyboard: Bool
+    let insets: UIEdgeInsets
     let send: (String) -> Void
     let onPostureChange: (Bool) -> Void
 
@@ -128,7 +191,7 @@ private struct ConsoleView: UIViewRepresentable {
     func updateUIView(_ view: ConsoleSurface, context: Context) {
         view.send = send
         view.onPostureChange = onPostureChange
-        view.update(text: text)
+        view.update(text: text, insets: insets)
         view.setSystemKeyboardVisible(showSystemKeyboard)
     }
 }
@@ -154,19 +217,12 @@ private final class ConsoleSurface: UIView, UIKeyInput {
         output.isEditable = false
         output.isSelectable = true
         output.keyboardDismissMode = .none
-        output.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
+        output.contentInsetAdjustmentBehavior = .never
         output.backgroundColor = UIColor(white: 0.055, alpha: 1)
         output.textColor = UIColor(white: 0.92, alpha: 1)
         output.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         output.accessibilityLabel = "Guest console output"
-        output.translatesAutoresizingMaskIntoConstraints = false
         addSubview(output)
-        NSLayoutConstraint.activate([
-            output.leadingAnchor.constraint(equalTo: leadingAnchor),
-            output.trailingAnchor.constraint(equalTo: trailingAnchor),
-            output.topAnchor.constraint(equalTo: topAnchor),
-            output.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
 
         if #available(iOS 27.1, *) {
             addInteraction(UIHingeInteraction { [weak self] _, update in
@@ -226,16 +282,32 @@ private final class ConsoleSurface: UIView, UIKeyInput {
         if let text = key.text(for: modifiers) { send?(text) }
     }
 
-    func update(text: String) {
-        guard output.text != text else { return }
-        let wasAtBottom = output.contentOffset.y + output.bounds.height >= output.contentSize.height - 28
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard output.frame != bounds else { return }
+        let followOutput = isAtBottom
+        output.frame = bounds
+        if followOutput { scrollToEnd() }
+    }
+
+    func update(text: String, insets: UIEdgeInsets) {
+        guard output.text != text || output.textContainerInset != insets else { return }
+        let followOutput = isAtBottom
         let offset = output.contentOffset
-        output.text = text
-        if wasAtBottom && !text.isEmpty {
-            let length = (text as NSString).length
-            output.scrollRangeToVisible(NSRange(location: length, length: 0))
-        } else {
-            output.setContentOffset(offset, animated: false)
-        }
+        output.textContainerInset = insets
+        if output.text != text { output.text = text }
+        if followOutput { scrollToEnd() }
+        else { output.setContentOffset(offset, animated: false) }
+    }
+
+    private var isAtBottom: Bool {
+        output.contentOffset.y + output.bounds.height >= output.contentSize.height - 28
+    }
+
+    private func scrollToEnd() {
+        guard let text = output.text, !text.isEmpty else { return }
+        output.scrollRangeToVisible(NSRange(location: (text as NSString).length, length: 0))
+        let bottom = max(0, output.contentSize.height - output.bounds.height)
+        output.setContentOffset(CGPoint(x: output.contentOffset.x, y: bottom), animated: false)
     }
 }

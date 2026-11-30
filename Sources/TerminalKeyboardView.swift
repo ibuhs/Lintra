@@ -30,7 +30,6 @@ struct TerminalKeyboardDeck: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(white: 0.11))
         .environment(\.colorScheme, .dark)
     }
 }

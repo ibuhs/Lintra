@@ -20,17 +20,17 @@
 
 <p align="center">
   <img src="docs/images/iphone-setup.png" alt="ubuntuiOS on iPhone with Install Ubuntu and Developer Connection controls" width="189">
-  <img src="docs/images/iphone-console.png" alt="Ubuntu ARM64 shell on iPhone with the full terminal keyboard open" width="189">
+  <img src="docs/images/iphone-console.png" alt="Edge-to-edge Ubuntu ARM64 shell on iPhone with floating controls" width="189">
   <img src="docs/images/duo-console.png" alt="iPhone Duo split with the Ubuntu console on top and the keyboard below" width="282">
 </p>
 
-<p align="center"><sub>Install Ubuntu · Type in the iPhone console · Work above the fold on iPhone Duo</sub></p>
+<p align="center"><sub>Install Ubuntu · Open the full-screen console · Work above the fold on iPhone Duo</sub></p>
 
 ## Ubuntu on device
 
 - **Install from Canonical.** ubuntuiOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
 - **Keep your work between boots.** Your disk and UEFI settings stay in the app’s local container. The guest uses VirtIO networking with user-mode NAT.
-- **Type like you’re at a terminal.** The Cast-inspired keyboard has Ctrl, Alt, arrows, shell shortcuts, and an Fn row. Tap **Keyboard** to open it on iPhone or iPad, or switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and the keyboard opens below it.
+- **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and the keyboard opens below it.
 - **Enable JIT on the device.** On iOS 27 or later, pair from Developer Mode with a PIN. On iOS 26, import an existing pairing record.
 
 <p align="center">
@@ -49,7 +49,7 @@ Use an ARM64 iPhone or iPad running iOS or iPadOS 26 or later. Install a develop
    - **iOS 27 or later.** On Wi-Fi, tap **Pair This Device** and allow Local Network access. In **Settings → Privacy & Security → Developer Mode**, tap **Pair with ubuntuiOS** and enter the PIN shown by the app. Return to ubuntuiOS and approve the VPN configuration when prompted.
    - **iOS 26 or an existing pairing record.** Tap **Pairing Record**, select the record for this device, and tap **Enable JIT** if needed.
    - **External VPN build.** Tap **Connect LocalDevVPN**, then return to ubuntuiOS.
-3. Tap **Start Ubuntu**, open the keyboard, and sign in as `ubuntu` with the password you chose. First boot can take longer while cloud-init prepares the guest. Shut down with **Power → Shut Down** or `sudo poweroff`.
+3. Tap **Start Ubuntu**, open the keyboard, and sign in as `ubuntu` with the password you chose. First boot can take longer while cloud-init prepares the guest. Shut down with **Ubuntu Options → Shut Down Ubuntu** or `sudo poweroff`. **Back to ubuntuiOS** returns to the launcher while the VM keeps running.
 
 ## Build from source
 
