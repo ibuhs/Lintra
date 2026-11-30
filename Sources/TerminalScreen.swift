@@ -25,6 +25,7 @@ struct TerminalSessionView: View {
     @State private var halfOpen = false
     @State private var keyboardOverride: InputMode?
     @State private var controlsExpanded = true
+    @State private var inputScrollRequest = 0
     @State private var confirmForceStop = false
 
     private enum InputMode { case hidden, deck, system }
@@ -66,12 +67,13 @@ struct TerminalSessionView: View {
         return ZStack(alignment: .bottomTrailing) {
             ConsoleView(
                 text: text, showSystemKeyboard: mode == .system,
+                inputScrollRequest: inputScrollRequest,
                 insets: UIEdgeInsets(
                     top: max(safe.top, 16), left: max(safe.leading, 12),
                     bottom: textBottom,
                     right: max(safe.trailing, 12)
                 ),
-                send: send
+                send: typeInConsole
             ) { folded in
                 if halfOpen != folded {
                     keyboardOverride = nil
@@ -82,7 +84,7 @@ struct TerminalSessionView: View {
             .frame(maxHeight: .infinity, alignment: .top)
 
             if mode == .deck {
-                TerminalKeyboardDeck(height: heights.keys, send: send) {
+                TerminalKeyboardDeck(height: heights.keys, send: typeInConsole) {
                     keyboardOverride = .system
                 } hideKeyboard: {
                     keyboardOverride = .hidden
@@ -92,7 +94,7 @@ struct TerminalSessionView: View {
                 .frame(height: dockHeight, alignment: .top)
                 .background(Color(white: 0.11).opacity(overlaysConsole ? 0.93 : 1))
             } else if mode == .system {
-                TerminalShortcutBar(send: send) {
+                TerminalShortcutBar(send: typeInConsole) {
                     EmptyView()
                 } switchKeyboard: {
                     Button("Terminal Keyboard", systemImage: "keyboard") { keyboardOverride = .deck }
@@ -115,6 +117,11 @@ struct TerminalSessionView: View {
                 .padding(.trailing, max(safe.trailing, 12) + 4)
                 .padding(.bottom, controlsBottom)
         }
+    }
+
+    private func typeInConsole(_ input: String) {
+        inputScrollRequest &+= 1
+        send(input)
     }
 
     private func floatingControls(mode: InputMode) -> some View {
@@ -175,13 +182,16 @@ struct TerminalSessionView: View {
         let row = min(max(width / 14.5 * 1.35, 30), 47)
         let ideal = row * 5 + 78
         let panel = splitAtHinge ? (size.height / 2).rounded() : min(ideal + safe.bottom, size.height * 0.62)
-        return (min(ideal, max(0, panel - safe.bottom)), panel)
+        let available = max(0, panel - safe.bottom)
+        let keys = splitAtHinge ? available : min(ideal, available)
+        return (keys, panel)
     }
 }
 
 private struct ConsoleView: UIViewRepresentable {
     let text: String
     let showSystemKeyboard: Bool
+    let inputScrollRequest: Int
     let insets: UIEdgeInsets
     let send: (String) -> Void
     let onPostureChange: (Bool) -> Void
@@ -191,7 +201,7 @@ private struct ConsoleView: UIViewRepresentable {
     func updateUIView(_ view: ConsoleSurface, context: Context) {
         view.send = send
         view.onPostureChange = onPostureChange
-        view.update(text: text, insets: insets)
+        view.update(text: text, insets: insets, inputScrollRequest: inputScrollRequest)
         view.setSystemKeyboardVisible(showSystemKeyboard)
     }
 }
@@ -199,6 +209,7 @@ private struct ConsoleView: UIViewRepresentable {
 private final class ConsoleSurface: UIView, UIKeyInput {
     private let output = UITextView()
     private var wantsSystemKeyboard = false
+    private var lastInputScrollRequest = 0
     var send: ((String) -> Void)?
     var onPostureChange: ((Bool) -> Void)?
 
@@ -290,9 +301,11 @@ private final class ConsoleSurface: UIView, UIKeyInput {
         if followOutput { scrollToEnd() }
     }
 
-    func update(text: String, insets: UIEdgeInsets) {
-        guard output.text != text || output.textContainerInset != insets else { return }
-        let followOutput = isAtBottom
+    func update(text: String, insets: UIEdgeInsets, inputScrollRequest: Int) {
+        let typed = inputScrollRequest != lastInputScrollRequest
+        lastInputScrollRequest = inputScrollRequest
+        guard typed || output.text != text || output.textContainerInset != insets else { return }
+        let followOutput = typed || isAtBottom
         let offset = output.contentOffset
         output.textContainerInset = insets
         if output.text != text { output.text = text }

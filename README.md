@@ -30,7 +30,7 @@
 
 - **Install from Canonical.** Ubuntu iOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
 - **Keep your work between boots.** Your disk and UEFI settings stay in the app’s local container. The guest uses VirtIO networking with user-mode NAT.
-- **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and the keyboard opens below it.
+- **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. Typing returns you to the latest output. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and a taller keyboard and terminal shortcuts fill the lower half.
 - **Enable JIT on the device.** On iOS 27 or later, pair from Developer Mode with a PIN. On iOS 26, import an existing pairing record.
 
 <p align="center">
