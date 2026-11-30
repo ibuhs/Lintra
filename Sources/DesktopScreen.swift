@@ -7,19 +7,30 @@ struct DesktopScreen: View {
     let model: UbuntuModel
     let openConsole: () -> Void
     let openSetupConsole: () -> Void
+    let openDisplayUpdate: () -> Void
+    let openStoreSetup: () -> Void
+    let openResizeSetup: () -> Void
+    @AppStorage("ShowSessionStats") private var showSessionStats = false
+    @AppStorage("FollowDeviceRotation") private var followDeviceRotation = true
     @Environment(\.dismiss) private var dismiss
     @State private var halfOpen = false
     @State private var keyboardOverride: Keyboard?
+    @State private var zoomResetRequest = 0
     @State private var pointer = DesktopPointer()
     @State private var confirmForceStop = false
+    @State private var desktopCommandTask: Task<Void, Never>?
 
     private enum Keyboard { case hidden, deck, system }
+
+    private var showsBootDisplay: Bool {
+        model.running && !model.desktopReady && model.activeRelease?.usesFirstBootWizard == true
+    }
 
     var body: some View {
         GeometryReader { safeViewport in
             GeometryReader { viewport in
                 let split = halfOpen && viewport.size.height > viewport.size.width
-                let keyboard = model.desktopReady && model.running
+                let keyboard = model.running && (model.desktopReady || showsBootDisplay)
                     ? keyboardOverride ?? (split ? .deck : .hidden)
                     : .hidden
                 let safe = safeViewport.safeAreaInsets
@@ -27,9 +38,22 @@ struct DesktopScreen: View {
                     ? (split ? (viewport.size.height / 2).rounded() : min(310, viewport.size.height * 0.62))
                     : 0
 
+                let docked = keyboard == .deck && split
+                let overlayHeight = keyboard == .deck && !docked ? dockHeight : 0
+                let systemKeyboardHeight = keyboard == .system
+                    ? max(0, viewport.size.height - safeViewport.size.height - safe.top)
+                    : 0
+                let controlsBottom = max(8, docked ? 8 : safe.bottom, overlayHeight + 8, systemKeyboardHeight + 8)
+                let displayHeight = max(1, viewport.size.height - (docked ? dockHeight : 0))
+                let automaticMode = followDeviceRotation && model.displayResizingConfigured &&
+                    model.desktopReady && model.running
+                    ? GuestDisplayMode(viewport: CGSize(width: viewport.size.width, height: displayHeight))
+                    : nil
+
                 VStack(spacing: 0) {
                     ZStack(alignment: .bottomTrailing) {
-                        DesktopDisplay(systemKeyboard: keyboard == .system, pointer: pointer) { folded in
+                        DesktopDisplay(systemKeyboard: keyboard == .system, zoomResetRequest: zoomResetRequest,
+                                       pointer: pointer) { folded in
                             if halfOpen != folded {
                                 halfOpen = folded
                                 keyboardOverride = nil
@@ -37,33 +61,53 @@ struct DesktopScreen: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .accessibilityIdentifier("desktop.display")
-                        if !model.desktopReady || !model.running {
+                        if !model.running || (!model.desktopReady && !showsBootDisplay) {
                             statusPanel
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         controls(keyboard: keyboard)
                             .padding(.trailing, max(16, safe.trailing + 8))
-                            .padding(.bottom, max(8, dockHeight > 0 ? 8 : safe.bottom))
+                            .padding(.bottom, controlsBottom)
                     }
-                    .frame(height: max(1, viewport.size.height - dockHeight))
+                    .frame(height: displayHeight)
+                    .overlay(alignment: .topTrailing) {
+                        if showSessionStats && model.running {
+                            SessionStatsBadge()
+                                .padding(.top, max(12, safe.top))
+                                .padding(.trailing, max(16, safe.trailing + 8))
+                        }
+                    }
 
-                    if keyboard == .deck {
-                        inputDeck(height: dockHeight, safe: safe, showsTrackpad: split)
+                    if docked {
+                        inputDeck(height: dockHeight, safe: safe, showsTrackpad: true)
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if overlayHeight > 0 {
+                        inputDeck(height: overlayHeight, safe: safe, showsTrackpad: false)
+                    }
+                }
+                .task(id: automaticMode) {
+                    do { try await Task.sleep(for: .milliseconds(300)) }
+                    catch { return }
+                    model.requestAutomaticDisplayMode(automaticMode)
+                }
             }
-            .ignoresSafeArea(.container)
+            .ignoresSafeArea()
         }
         .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .confirmationDialog("Force stop Ubuntu?", isPresented: $confirmForceStop, titleVisibility: .visible) {
+        .confirmationDialog("Force stop the guest?", isPresented: $confirmForceStop, titleVisibility: .visible) {
             Button("Force Stop", role: .destructive, action: model.forceStop)
         } message: {
-            Text("Ubuntu may lose unsaved work.")
+            Text("The guest may lose unsaved work.")
         }
-        .onDisappear(perform: model.checkpoint)
+        .onDisappear {
+            desktopCommandTask?.cancel()
+            model.checkpoint()
+        }
     }
 
     private func inputDeck(height: CGFloat, safe: EdgeInsets, showsTrackpad: Bool) -> some View {
@@ -73,8 +117,6 @@ struct DesktopScreen: View {
         return VStack(spacing: 0) {
             TerminalKeyboardDeck(height: keyboardHeight, keyAction: DesktopKeys.press) {
                 keyboardOverride = .system
-            } hideKeyboard: {
-                keyboardOverride = .hidden
             }
             .frame(height: keyboardHeight, alignment: .top)
 
@@ -103,15 +145,17 @@ struct DesktopScreen: View {
                 .font(.system(size: 25, weight: .semibold))
                 .foregroundStyle(Color(red: 1, green: 0.5, blue: 0.32))
                 .accessibilityHidden(true)
-            Text(model.running ? "Ubuntu Desktop" : "Ubuntu is stopped")
+            Text(model.running ? "\(model.activeRelease?.name ?? "Guest") Desktop" : "Guest is stopped")
                 .font(.headline)
             if model.running {
                 if let attempt = model.desktopSetupAttempt {
-                    ProgressView("Installing \(attempt.environment.title)…")
+                    ProgressView(attempt.option == .gnome && !model.showsUbuntuDesktopOptions ? "Installing GNOME…" : attempt.option.progressTitle)
                 } else if model.desktopConfigured {
                     ProgressView("Starting the graphical login…")
                 } else {
-                    Text("First launch? Choose a desktop environment from the Ubuntu console.")
+                    Text(model.activeRelease == .freebsd
+                         ? "Sign in as a FreeBSD administrator to install Xfce."
+                         : "Sign in at the console to install the desktop.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -125,7 +169,7 @@ struct DesktopScreen: View {
                         .buttonStyle(.glass)
                 }
             } else {
-                Button("Back to Ubuntu iOS", action: { dismiss() })
+                Button("Back to Lintra", action: { dismiss() })
                     .buttonStyle(.glass)
             }
         }
@@ -135,9 +179,26 @@ struct DesktopScreen: View {
         .padding(.horizontal, 18)
     }
 
+    private func enterArmbianSetupCommand() {
+        guard model.desktopBoot else { return }
+        enterBootDisplayText(GuestDisk.desktopSetupCommand(for: .xfce, release: .armbian))
+    }
+
+    private func enterBootDisplayText(_ text: String) {
+        guard desktopCommandTask == nil, showsBootDisplay else { return }
+        desktopCommandTask = Task {
+            defer { desktopCommandTask = nil }
+            for character in text {
+                guard !Task.isCancelled, model.running, let (usage, shifted) = DesktopKeys.ascii[character] else { return }
+                DesktopKeys.tap(usage, modifiers: shifted ? .shift : [])
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+    }
+
     private func controls(keyboard: Keyboard) -> some View {
         HStack(spacing: 4) {
-            if model.desktopReady && model.running {
+            if model.running && (model.desktopReady || showsBootDisplay) {
                 Button {
                     keyboardOverride = keyboard == .hidden ? .deck : .hidden
                 } label: {
@@ -146,18 +207,48 @@ struct DesktopScreen: View {
                 .accessibilityLabel(keyboard == .hidden ? "Show Keyboard" : "Hide Keyboard")
             }
             Menu {
-                Button("Open Console", systemImage: "terminal", action: openConsole)
+                Toggle("Show RAM and Thermal Status", isOn: $showSessionStats)
+                if model.running && (model.desktopReady || showsBootDisplay) {
+                    Button("Reset Zoom", systemImage: "minus.magnifyingglass") { zoomResetRequest &+= 1 }
+                }
+                if showsBootDisplay {
+                    if let release = model.activeRelease, let username = model.username(for: release) {
+                        Button("Enter Saved Username", systemImage: "person.crop.circle") {
+                            enterBootDisplayText(username + "\r")
+                        }
+                        .disabled(desktopCommandTask != nil)
+                    }
+                    if model.desktopBoot {
+                        Button("Enter Xfce Setup Command", systemImage: "text.cursor", action: enterArmbianSetupCommand)
+                            .disabled(desktopCommandTask != nil)
+                    }
+                    Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
+                } else {
+                    Button("Open Console", systemImage: "terminal", action: openConsole)
+                }
+                if model.running && model.needsDisplayModesUpdate {
+                    Button("Update Display Modes", systemImage: "display", action: openDisplayUpdate)
+                }
                 if model.running && model.desktopReady {
-                    Button("Install Desktop Environment", systemImage: "square.and.arrow.down", action: openSetupConsole)
+                    if model.showsUbuntuDesktopOptions {
+                        if model.displayResizingConfigured {
+                            Toggle("Follow Device Rotation", isOn: $followDeviceRotation)
+                        } else {
+                            Button("Set Up Display Resizing", systemImage: "arrow.trianglehead.clockwise.rotate.90",
+                                   action: openResizeSetup)
+                        }
+                        Button("Install App Store", systemImage: "bag", action: openStoreSetup)
+                    }
+                    Button("Desktop Setup", systemImage: "gearshape", action: openSetupConsole)
                     Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
                     Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                 }
                 if model.running {
                     Divider()
-                    Button("Shut Down Ubuntu", systemImage: "power", action: model.shutdown)
+                    Button("Shut Down Guest", systemImage: "power", action: model.shutdown)
                     Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
                 }
-                Button("Back to Ubuntu iOS", systemImage: "chevron.backward") { dismiss() }
+                Button("Back to Lintra", systemImage: "chevron.backward") { dismiss() }
             } label: {
                 icon("ellipsis")
             }
@@ -181,6 +272,7 @@ struct DesktopScreen: View {
 
 private struct DesktopDisplay: UIViewRepresentable {
     let systemKeyboard: Bool
+    let zoomResetRequest: Int
     let pointer: DesktopPointer
     let onHingeChange: (Bool) -> Void
 
@@ -189,16 +281,30 @@ private struct DesktopDisplay: UIViewRepresentable {
     func updateUIView(_ view: DesktopSurface, context: Context) {
         view.onHingeChange = onHingeChange
         view.setSystemKeyboardVisible(systemKeyboard)
+        view.zoomResetRequest = zoomResetRequest
     }
 }
 
-private final class DesktopSurface: UIView, UIKeyInput {
-    override class var layerClass: AnyClass { CAMetalLayer.self }
+private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDelegate {
+    private let metalLayer = CAMetalLayer()
     private let pointer: DesktopPointer
     private var keyboardVisible = false
     private var hardwareKeys = Set<UInt8>()
     private var dragging = false
+    private var zoom = DesktopZoom()
+    private var directDrag = false
+    private var pansDisplay = false
+    private var zoomedHoldStart: CGPoint?
+    private lazy var pinchRecognizer = UIPinchGestureRecognizer(target: self, action: #selector(pinchDisplay(_:)))
+    private lazy var dragRecognizer = UIPanGestureRecognizer(target: self, action: #selector(dragPointer(_:)))
     var onHingeChange: ((Bool) -> Void)?
+    var zoomResetRequest = 0 {
+        didSet {
+            guard zoomResetRequest != oldValue else { return }
+            zoom = DesktopZoom()
+            applyZoom()
+        }
+    }
 
     override var canBecomeFirstResponder: Bool { keyboardVisible }
     var hasText: Bool { true }
@@ -212,14 +318,20 @@ private final class DesktopSurface: UIView, UIKeyInput {
         self.pointer = pointer
         super.init(frame: .zero)
         backgroundColor = .black
+        clipsToBounds = true
+        isMultipleTouchEnabled = true
         isAccessibilityElement = true
-        accessibilityLabel = "Ubuntu desktop display"
+        accessibilityLabel = "Guest desktop display"
+        layer.addSublayer(metalLayer)
 
-        let drag = UIPanGestureRecognizer(target: self, action: #selector(dragPointer(_:)))
-        drag.maximumNumberOfTouches = 1
-        addGestureRecognizer(drag)
+        pinchRecognizer.delegate = self
+        pinchRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        addGestureRecognizer(pinchRecognizer)
+        dragRecognizer.maximumNumberOfTouches = 1
+        dragRecognizer.delegate = self
+        addGestureRecognizer(dragRecognizer)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapPointer(_:)))
-        tap.require(toFail: drag)
+        tap.require(toFail: dragRecognizer)
         addGestureRecognizer(tap)
         let secondary = UITapGestureRecognizer(target: self, action: #selector(tapPointer(_:)))
         secondary.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
@@ -229,6 +341,8 @@ private final class DesktopSurface: UIView, UIKeyInput {
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hover(_:))))
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrollWheel(_:)))
         scroll.minimumNumberOfTouches = 2
+        scroll.maximumNumberOfTouches = 2
+        scroll.delegate = self
         scroll.allowedScrollTypesMask = .all
         addGestureRecognizer(scroll)
 
@@ -245,9 +359,15 @@ private final class DesktopSurface: UIView, UIKeyInput {
         super.didMoveToWindow()
         if window == nil {
             releaseInput()
+            pointer.onTrackpadMove = nil
             ubuntu_set_display_layer(nil)
         } else {
-            ubuntu_set_display_layer(Unmanaged.passUnretained(layer).toOpaque())
+            ubuntu_set_display_layer(Unmanaged.passUnretained(metalLayer).toOpaque())
+            pointer.onTrackpadMove = { [weak self] point in
+                guard let self, self.zoom.isMagnified, !self.isPinching else { return }
+                self.zoom.follow(point)
+                self.applyZoom()
+            }
             updateResponder()
         }
     }
@@ -255,9 +375,50 @@ private final class DesktopSurface: UIView, UIKeyInput {
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = traitCollection.displayScale
-        let metal = layer as! CAMetalLayer
-        metal.contentsScale = scale
-        metal.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        metalLayer.contentsScale = scale
+        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        applyZoom()
+    }
+
+    private func applyZoom() {
+        let picture = zoom.picture(in: bounds)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // Keep the drawable at viewport resolution while magnifying its presentation.
+        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        metalLayer.position = CGPoint(x: picture.midX, y: picture.midY)
+        metalLayer.setAffineTransform(CGAffineTransform(scaleX: zoom.scale, y: zoom.scale))
+        CATransaction.commit()
+    }
+
+    private var isPinching: Bool { pinchRecognizer.state == .began || pinchRecognizer.state == .changed }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if recognizer === dragRecognizer { directDrag = touch.type == .direct }
+        return true
+    }
+
+    func gestureRecognizer(
+        _ recognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        (recognizer === pinchRecognizer && other is UIPanGestureRecognizer) ||
+            (other === pinchRecognizer && recognizer is UIPanGestureRecognizer)
+    }
+
+    @objc private func pinchDisplay(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began, .changed:
+            endDrag()
+            zoomedHoldStart = nil
+            zoom.magnify(by: gesture.scale, at: gesture.location(in: self), in: bounds)
+            gesture.scale = 1
+        case .ended, .cancelled:
+            if zoom.scale < 1.05 { zoom = DesktopZoom() }
+        default:
+            return
+        }
+        applyZoom()
     }
 
     func setSystemKeyboardVisible(_ visible: Bool) {
@@ -331,11 +492,8 @@ private final class DesktopSurface: UIView, UIKeyInput {
     }
 
     private func position(_ point: CGPoint, clamp: Bool = false) -> CGPoint? {
-        guard ubuntu_display_size(nil, nil), !bounds.isEmpty else { return nil }
-        let x = point.x / bounds.width
-        let y = point.y / bounds.height
-        guard clamp || ((0...1).contains(x) && (0...1).contains(y)) else { return nil }
-        return CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
+        guard ubuntu_display_size(nil, nil), !bounds.isEmpty, clamp || bounds.contains(point) else { return nil }
+        return zoom.normalized(point, in: bounds)
     }
 
     private func endDrag() {
@@ -349,6 +507,17 @@ private final class DesktopSurface: UIView, UIKeyInput {
     }
 
     @objc private func dragPointer(_ gesture: UIPanGestureRecognizer) {
+        if gesture.state == .began { pansDisplay = directDrag && zoom.isMagnified }
+        if isPinching {
+            gesture.setTranslation(.zero, in: self)
+            return
+        }
+        if pansDisplay, gesture.state == .began || gesture.state == .changed {
+            zoom.pan(by: gesture.translation(in: self), in: bounds)
+            gesture.setTranslation(.zero, in: self)
+            applyZoom()
+            return
+        }
         let location = gesture.location(in: self)
         switch gesture.state {
         case .began:
@@ -361,6 +530,7 @@ private final class DesktopSurface: UIView, UIKeyInput {
             guard dragging, let next = position(location, clamp: true) else { return }
             pointer.move(to: next)
         case .ended, .cancelled, .failed:
+            pansDisplay = false
             endDrag()
         default:
             break
@@ -368,8 +538,38 @@ private final class DesktopSurface: UIView, UIKeyInput {
     }
 
     @objc private func rightClick(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, let point = position(gesture.location(in: self)) else { return }
-        pointer.click(.right, at: point)
+        guard !isPinching else { return }
+        let location = gesture.location(in: self)
+        switch gesture.state {
+        case .began:
+            guard let point = position(location) else { return }
+            if zoom.isMagnified {
+                zoomedHoldStart = location
+                pointer.move(to: point)
+            } else {
+                pointer.click(.right, at: point)
+            }
+        case .changed:
+            guard let start = zoomedHoldStart, let next = position(location, clamp: true) else { return }
+            if !dragging {
+                guard hypot(location.x - start.x, location.y - start.y) > 8,
+                      let initial = position(start) else { return }
+                pointer.move(to: initial)
+                pointer.setDragging(true, from: .display)
+                dragging = true
+            }
+            pointer.move(to: next)
+        case .ended, .cancelled, .failed:
+            if let start = zoomedHoldStart {
+                if gesture.state == .ended, !dragging, let point = position(start) {
+                    pointer.click(.right, at: point)
+                }
+                zoomedHoldStart = nil
+                endDrag()
+            }
+        default:
+            break
+        }
     }
 
     @objc private func hover(_ gesture: UIHoverGestureRecognizer) {
@@ -379,11 +579,60 @@ private final class DesktopSurface: UIView, UIKeyInput {
     }
 
     @objc private func scrollWheel(_ gesture: UIPanGestureRecognizer) {
+        if isPinching {
+            gesture.setTranslation(.zero, in: self)
+            return
+        }
         guard gesture.state == .changed else { return }
         let steps = gesture.translation(in: self).y / 24
         guard abs(steps) >= 1 else { return }
         pointer.scroll(Int8(max(-127, min(127, steps))), at: position(gesture.location(in: self)))
         gesture.setTranslation(.zero, in: self)
+    }
+}
+
+// Uses the same viewport-based zoom as Windows iOS. Lintra always fills its canvas.
+private struct DesktopZoom {
+    private(set) var scale: CGFloat = 1
+    private var origin = CGPoint.zero
+
+    var isMagnified: Bool { scale > 1.001 }
+
+    func picture(in bounds: CGRect) -> CGRect {
+        let width = bounds.width * scale
+        let height = bounds.height * scale
+        return CGRect(x: bounds.minX - origin.x * width, y: bounds.minY - origin.y * height,
+                      width: width, height: height)
+    }
+
+    func normalized(_ point: CGPoint, in bounds: CGRect) -> CGPoint {
+        let picture = picture(in: bounds)
+        return CGPoint(x: min(1, max(0, (point.x - picture.minX) / picture.width)),
+                       y: min(1, max(0, (point.y - picture.minY) / picture.height)))
+    }
+
+    mutating func magnify(by factor: CGFloat, at point: CGPoint, in bounds: CGRect) {
+        guard factor.isFinite, factor > 0, !bounds.isEmpty else { return }
+        let anchor = normalized(point, in: bounds)
+        scale = min(4, max(1, scale * factor))
+        setOrigin(x: anchor.x - (point.x - bounds.minX) / (bounds.width * scale),
+                  y: anchor.y - (point.y - bounds.minY) / (bounds.height * scale))
+    }
+
+    mutating func pan(by delta: CGPoint, in bounds: CGRect) {
+        guard !bounds.isEmpty else { return }
+        setOrigin(x: origin.x - delta.x / (bounds.width * scale),
+                  y: origin.y - delta.y / (bounds.height * scale))
+    }
+
+    mutating func follow(_ point: CGPoint) {
+        let limit = 1 - 1 / scale
+        setOrigin(x: point.x * limit, y: point.y * limit)
+    }
+
+    private mutating func setOrigin(x: CGFloat, y: CGFloat) {
+        let limit = 1 - 1 / scale
+        origin = CGPoint(x: min(max(x, 0), limit), y: min(max(y, 0), limit))
     }
 }
 

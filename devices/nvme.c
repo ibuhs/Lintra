@@ -149,7 +149,7 @@ static uint16_t handle_identify(HvNvme *nv, const NvmeCmd *cmd) {
     uint8_t cns = (uint8_t)(cmd->cdw10 & 0xff);
 
     if (cns == 0x00) { /* Identify Namespace */
-        if (cmd->nsid != 1) return 0x000b; /* Invalid Namespace or Format */
+        if (cmd->nsid != 1 || !nv->disk->size) return 0x000b; /* Invalid Namespace or Format */
         uint64_t blocks = nv->disk->size / 512ull;
         memcpy(buf + 0, &blocks, 8);  /* NSZE */
         memcpy(buf + 8, &blocks, 8);  /* NCAP */
@@ -193,8 +193,8 @@ static uint16_t handle_identify(HvNvme *nv, const NvmeCmd *cmd) {
         buf[513] = 0x44;              /* CQES: min=16B (2^4), max=16B */
         uint16_t maxcmd = 1024;
         memcpy(buf + 514, &maxcmd, 2);
-        uint32_t nn = 1;
-        memcpy(buf + 516, &nn, 4);    /* NN = 1 namespace */
+        uint32_t nn = nv->disk->size ? 1 : 0;
+        memcpy(buf + 516, &nn, 4);
         uint16_t oncs = 0x000c;       /* Dataset Management (bit 2) + Write Zeroes (bit 3) */
         memcpy(buf + 520, &oncs, 2);
         buf[525] = 1;                 /* VWC: Volatile Write Cache present */
@@ -207,7 +207,7 @@ static uint16_t handle_identify(HvNvme *nv, const NvmeCmd *cmd) {
         uint16_t mp = 2500;
         memcpy(buf + 2048, &mp, 2);
     } else if (cns == 0x02) { /* Active Namespace ID list */
-        if (cmd->nsid < 1) {
+        if (cmd->nsid < 1 && nv->disk->size) {
             uint32_t ns1 = 1;
             memcpy(buf, &ns1, 4);
         }

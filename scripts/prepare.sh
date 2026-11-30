@@ -25,22 +25,30 @@ directory = pathlib.Path(sys.argv[1])
 (directory / "user-data").write_text("""#cloud-config
 disable_root: true
 ssh_pwauth: false
+system_info:
+  default_user:
+    name: 'UBUNTUIOS_LOGIN_USER'
 chpasswd:
   expire: false
   users:
-    - name: ubuntu
+    - name: 'UBUNTUIOS_LOGIN_USER'
       type: hash
       password: '""" + "UBUNTUIOS_PASSWORD_HASH_" + ("X" * 82) + """'
-""")
+# UBUNTUIOS_ADMIN_SETUP_""" + ("X" * 420) + "\n")
 PYTHON
 hdiutil makehybrid -iso -joliet -default-volume-name cidata -o "$seed_dir/Seed.iso" "$seed_dir/files" >/dev/null
 mv "$seed_dir/Seed.iso" Resources/Seed.iso
 mkdir "$seed_dir/desktop"
 cp Resources/SetupDesktop.sh "$seed_dir/desktop/setup.sh"
+cp Resources/SetupGuestDesktop.sh "$seed_dir/desktop/setup-guest.sh"
+cp Resources/GuestDesktopMedia.sh "$seed_dir/desktop/guest-desktop-media.sh"
+cp Resources/RenameGuestAccount.sh "$seed_dir/desktop/rename-account.sh"
+cp Resources/ResizeDesktop.py "$seed_dir/desktop/resize-desktop.py"
 hdiutil makehybrid -iso -joliet -default-volume-name UBUNTUIOSGUI -o "$seed_dir/Desktop.iso" "$seed_dir/desktop" >/dev/null
 mv "$seed_dir/Desktop.iso" Resources/Desktop.iso
 
-if [[ ! -f ios/deps/lib/libslirp.a ]]; then
+if [[ ! -f ios/deps/lib/libslirp.a || ! -f ios/deps/lib/liblzma.a ||
+      scripts/patches/libslirp-defer-tcp-read.patch -nt ios/deps/lib/libslirp.a ]]; then
     bash scripts/build_ios_deps.sh
 fi
 if [[ ! -f ios/deps/StikJIT.xcframework/ios-arm64/StikJIT.framework/StikJIT ]]; then

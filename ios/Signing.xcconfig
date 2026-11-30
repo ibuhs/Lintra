@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios
+#include? "Signing.local.xcconfig"

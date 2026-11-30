@@ -1,6 +1,10 @@
 # Third-party notices
 
-Ubuntu iOS includes a modified copy of the WindowsiOS and Henge ARM64 VM sources. The repository is licensed under GPL-2.0-or-later. The JIT helper uses StikJIT 2.0.1. On-device pairing uses idevice from the same pinned release under the [MIT license](Resources/idevice-LICENSE.txt). The optional embedded packet tunnel adapts LocalDevVPN by the SideStore Team, with contributions from Stossy11 and Magesh K, under the [StosVPN License](Tunnel/LocalDevVPN-LICENSE.txt). EDK2 firmware and its license are supplied from Homebrew QEMU at build time. The app downloads the Ubuntu guest from Canonical during setup.
+Lintra includes a modified copy of the WindowsiOS and Henge ARM64 VM sources. The repository is licensed under GPL-2.0-or-later. The JIT helper uses StikJIT 2.0.1. On-device pairing uses idevice from the same pinned release under the [MIT license](Resources/idevice-LICENSE.txt). The optional embedded packet tunnel adapts LocalDevVPN by the SideStore Team, with contributions from Stossy11 and Magesh K, under the [StosVPN License](Tunnel/LocalDevVPN-LICENSE.txt). EDK2 firmware and its license are supplied from Homebrew QEMU at build time. The app downloads guest images from their project publishers during setup.
+
+Lintra builds the liblzma decoder from [XZ Utils 5.8.4](https://github.com/tukaani-project/xz/releases/tag/v5.8.4). See [XZ Utils licensing](https://github.com/tukaani-project/xz/blob/v5.8.4/COPYING).
+
+The guest catalog uses project artwork to identify each system. See the [Debian open-use logo](https://www.debian.org/logos/), [Fedora brand guidelines](https://docs.fedoraproject.org/en-US/project/brand/), [Alpine Linux](https://www.alpinelinux.org/), [FreeBSD logo](https://www.freebsd.org/logo/), [Armbian](https://armbian.com/), [CentOS](https://www.centos.org/), and [Arch Linux ARM](https://archlinuxarm.org/).
 
 The inherited WindowsiOS notices are reproduced below to preserve the original attributions and license text. References to Windows, its drivers, and Windows applications describe the original project.
 

@@ -50,6 +50,7 @@ unset PKG_CONFIG_PATH
 
 FFI_URL="https://github.com/libffi/libffi/releases/download/v3.5.0/libffi-3.5.0.tar.gz"
 GLIB_URL="https://download.gnome.org/sources/glib/2.83/glib-2.83.0.tar.xz"
+XZ_URL="https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.xz"
 SLIRP_URL="https://github.com/utmapp/libslirp/releases/download/v4.9.1-release-mirror/libslirp-v4.9.1.tar.gz"
 
 fetch_unpack() {
@@ -66,6 +67,7 @@ fetch_unpack() {
 
 fetch_unpack "$FFI_URL" 8c72678628a5dd8782f08ad421d5a441e42c1c5c1b33e0bc211cbfcf1f3b3978
 fetch_unpack "$GLIB_URL" a07d9e1a57a4279c5ece71c26dc44eea12bd518ea9ff695d53e722997032b614
+fetch_unpack "$XZ_URL" 4ce24038fd4221e0d13bc1a2de7a4db56e90b92b3bf75321f6c14be73f65de4b
 fetch_unpack "$SLIRP_URL" 3970542143b7c11e6a09a4d2b50f30a133473c41f15ed0bdcc3b7a1c450d9a5c
 
 meson_quote() { echo "'$(echo $* | sed "s/ /','/g")'"; }
@@ -138,15 +140,27 @@ rm -rf "$SRC/glib-2.83.0/_ios_build"
 echo "[build] libslirp-v4.9.1"
 rm -rf "$SRC/libslirp-v4.9.1/_ios_build"
 ( cd "$SRC/libslirp-v4.9.1" \
+  && patch -p1 < "$ROOT/scripts/patches/libslirp-defer-tcp-read.patch" \
   && meson setup _ios_build --cross-file "$CROSS_DARWIN" --prefix="$PREFIX" \
         --buildtype=release --default-library=static \
   && meson compile -C _ios_build -j "$NCPU" \
   && meson install -C _ios_build ) > "$WORK_DEPS/libslirp.log" 2>&1
 
+# 4. liblzma (decoder only)
+echo "[build] liblzma 5.8.4"
+( cd "$SRC/xz-5.8.4" \
+  && ./configure --host=aarch64-apple-darwin --prefix="$PREFIX" --enable-static --disable-shared \
+        --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-scripts \
+        --disable-doc --disable-encoders --disable-nls \
+  && make -j"$NCPU" \
+  && make install ) > "$WORK_DEPS/liblzma.log" 2>&1
+
 # Stage headers & static archives into ios/deps/
-rm -rf "$OUT_DEPS/include/slirp"
+rm -rf "$OUT_DEPS/include/slirp" "$OUT_DEPS/include/lzma"
+cp "$PREFIX/include/lzma.h" "$OUT_DEPS/include/"
+cp -R "$PREFIX/include/lzma" "$OUT_DEPS/include/"
 cp -R "$PREFIX/include/slirp" "$OUT_DEPS/include/slirp"
-for lib in libslirp.a libglib-2.0.a libintl.a libpcre2-8.a libffi.a; do
+for lib in libslirp.a libglib-2.0.a libintl.a libpcre2-8.a libffi.a liblzma.a; do
     if [ -f "$PREFIX/lib/$lib" ]; then
         cp "$PREFIX/lib/$lib" "$OUT_DEPS/lib/$lib"
     fi

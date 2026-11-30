@@ -2,37 +2,336 @@
 import CryptoKit
 import Foundation
 
-enum DesktopEnvironment: String, CaseIterable {
-    case xfce, gnome
+enum DesktopSetupOption: String, CaseIterable {
+    case xfce, gnome, display, resize, store
 
     var title: String {
         switch self {
         case .xfce: "Xfce"
         case .gnome: "Ubuntu Desktop (GNOME)"
+        case .display: "Update Display Modes"
+        case .resize: "Set Up Display Resizing"
+        case .store: "Install App Store"
+        }
+    }
+
+    var progressTitle: String {
+        switch self {
+        case .display: "Updating display modes…"
+        case .resize: "Setting up display resizing…"
+        case .store: "Installing Ubuntu’s app store…"
+        case .xfce, .gnome: "Installing \(title)…"
         }
     }
 }
 
-enum GuestDisk {
-    static let directory = URL.applicationSupportDirectory.appending(path: "Ubuntu", directoryHint: .isDirectory)
-    static let disk = directory.appending(path: "ubuntu.img")
-    static let vars = directory.appending(path: "vars.fd")
-    static let seed = directory.appending(path: "seed.iso")
-    static let desktopMedia = directory.appending(path: "desktop.iso")
+enum GuestRelease: String, CaseIterable, Identifiable {
+    case noble = "24.04"
+    case resolute = "26.04"
+    case debian, fedora, alpine, freebsd, armbian, centos, arch
+
+    var id: Self { self }
+    var version: String { rawValue }
+    var isUbuntu: Bool { self == .noble || self == .resolute }
+    var usesFirstBootWizard: Bool { self == .armbian }
+    var name: String {
+        switch self {
+        case .noble, .resolute: "Ubuntu \(version)"
+        case .debian: "Debian 13"
+        case .fedora: "Fedora 45"
+        case .alpine: "Alpine Linux 3.24"
+        case .freebsd: "FreeBSD 15.1"
+        case .armbian: "Armbian 26.11"
+        case .centos: "CentOS Stream 10"
+        case .arch: "Arch Linux ARM"
+        }
+    }
+    var title: String { isUbuntu ? "\(name) LTS" : name }
+    var icon: String {
+        switch self {
+        case .noble, .resolute: "UbuntuLogo"
+        case .debian: "DebianLogo"
+        case .fedora: "FedoraLogo"
+        case .alpine: "AlpineLogo"
+        case .freebsd: "FreeBSDLogo"
+        case .armbian: "ArmbianLogo"
+        case .centos: "CentOSLogo"
+        case .arch: "ArchLinuxARMLogo"
+        }
+    }
+    var directoryName: String {
+        switch self {
+        case .noble: "Ubuntu"
+        case .resolute: "Ubuntu-26.04"
+        default: name.replacingOccurrences(of: " ", with: "-")
+        }
+    }
+    var login: String {
+        switch self {
+        case .noble, .resolute: "ubuntu"
+        case .debian, .armbian: "debian"
+        case .fedora: "fedora"
+        case .alpine: "alpine"
+        case .freebsd: "freebsd"
+        case .centos: "cloud-user"
+        case .arch: "alarm"
+        }
+    }
+    var desktopPreference: String {
+        switch self {
+        case .noble: "DesktopConfigured"
+        case .resolute: "DesktopConfigured-26.04"
+        default: "DesktopConfigured-\(rawValue)"
+        }
+    }
+    var desktopOptions: [DesktopSetupOption] {
+        switch self {
+        case .noble: [.xfce, .gnome]
+        case .resolute, .centos: [.gnome]
+        default: [.xfce]
+        }
+    }
+    var displayResizePreference: String { "DesktopResizeConfigured-\(version)" }
+
+    var installer: GuestImage? {
+        switch self {
+        case .noble, .resolute:
+            let codename = self == .noble ? "noble" : "resolute"
+            return GuestImage(
+                base: "https://cloud-images.ubuntu.com/releases/\(codename)/release/",
+                filename: "ubuntu-\(version)-server-cloudimg-arm64.img", manifest: "SHA256SUMS"
+            )
+        case .debian:
+            // Keep the manifest and its mirrored image on the same immutable build.
+            let build = "20261123-2671"
+            return GuestImage(
+                base: "https://cloud.debian.org/images/cloud/trixie/\(build)/",
+                filename: "debian-13-generic-arm64-\(build).qcow2", manifest: "SHA512SUMS",
+                allowsImageMirrors: true
+            )
+        case .fedora:
+            return GuestImage(
+                base: "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/aarch64/images/",
+                filename: "Fedora-Cloud-Base-Generic-45-1.4.aarch64.qcow2",
+                checksum: "1632acc8bc14d45b6c9596a0acc71b070d3748d1abdcf1a519be5c983bb0286c"
+            )
+        case .alpine:
+            let image = "alpine-3.24.4-aarch64-cloudinit-r0.qcow2"
+            return GuestImage(
+                base: "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/",
+                filename: image, manifest: "\(image).sha512"
+            )
+        case .freebsd:
+            return GuestImage(
+                base: "https://download.freebsd.org/releases/VM-IMAGES/15.1-RELEASE/aarch64/Latest/",
+                filename: "FreeBSD-15.1-RELEASE-arm64-aarch64-BASIC-CLOUDINIT-ufs.raw.xz",
+                manifest: "CHECKSUM.SHA256"
+            )
+        case .armbian:
+            return GuestImage(
+                base: "https://dl.armbian.com/uefi-arm64/",
+                filename: "Armbian_26.11.3_Uefi-arm64_trixie_cloud_6.18.65_minimal.img.qcow2",
+                checksum: "b6af7a10b6a78e868782be89839c5ec2710d486f1581bf8133a14072324dda44",
+                path: "archive/Armbian_26.11.3_Uefi-arm64_trixie_cloud_6.18.65_minimal.img.qcow2"
+            )
+        case .centos:
+            let image = "CentOS-Stream-GenericCloud-10-latest.aarch64.qcow2"
+            return GuestImage(
+                base: "https://cloud.centos.org/centos/10-stream/aarch64/images/",
+                filename: image, manifest: "\(image).SHA256SUM"
+            )
+        case .arch:
+            return nil
+        }
+    }
+}
+
+struct GuestImage {
+    let url: URL
+    let filename: String
+    let manifestURL: URL?
+    let checksum: String?
+    let allowsImageMirrors: Bool
+
+    init(base: String, filename: String, manifest: String, allowsImageMirrors: Bool = false) {
+        let directory = URL(string: base)!
+        url = directory.appending(path: filename)
+        self.filename = filename
+        manifestURL = directory.appending(path: manifest)
+        checksum = nil
+        self.allowsImageMirrors = allowsImageMirrors
+    }
+
+    init(base: String, filename: String, checksum: String, path: String? = nil) {
+        url = URL(string: path ?? filename, relativeTo: URL(string: base)!)!.absoluteURL
+        self.filename = filename
+        manifestURL = nil
+        self.checksum = checksum
+        allowsImageMirrors = true
+    }
+
+    func verify(_ response: URLResponse, allowMirror: Bool = false) throws {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.url?.scheme == "https", allowMirror || http.url?.host == url.host else {
+            throw SetupError.message("The ARM64 image source is temporarily unavailable.")
+        }
+    }
+
+    func expectedDigest() async throws -> String {
+        if let checksum { return checksum }
+        guard let manifestURL else { throw CocoaError(.fileReadUnknown) }
+        let (manifest, response) = try await URLSession.shared.data(from: manifestURL)
+        try verify(response)
+        for line in String(decoding: manifest, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            let candidate: Substring?
+            if fields.count == 1, manifestURL.lastPathComponent == "\(filename).sha512" {
+                candidate = fields[0]
+            } else if fields.count == 2, fields[1].drop(while: { $0 == "*" }) == filename {
+                candidate = fields[0]
+            } else if fields.count == 4, fields[1] == "(\(filename))", fields[2] == "=" {
+                candidate = fields[3]
+            } else {
+                candidate = nil
+            }
+            if let candidate, candidate.count == 64 || candidate.count == 128,
+               candidate.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) {
+                return candidate.lowercased()
+            }
+        }
+        throw SetupError.message("The publisher’s checksum for the ARM64 image is unavailable.")
+    }
+}
+
+struct GuestDisplayMode: Equatable {
+    let width: Int
+    let height: Int
+
+    init?(viewport: CGSize) {
+        let shortEdge = min(viewport.width, viewport.height)
+        guard shortEdge > 0 else { return nil }
+        let aspect = max(viewport.width, viewport.height) / shortEdge
+        let edges: (long: Int, short: Int)
+        switch aspect {
+        case 1.95...: edges = (1950, 900)
+        case 1.65...: edges = (1920, 1080)
+        case 1.37...: edges = (2670, 1878)
+        default: edges = (1280, 960)
+        }
+        let portrait = viewport.height > viewport.width
+        width = portrait ? edges.short : edges.long
+        height = portrait ? edges.long : edges.short
+    }
+}
+
+struct GuestDisk {
+    let release: GuestRelease
+
+    var directory: URL { URL.applicationSupportDirectory.appending(path: release.directoryName, directoryHint: .isDirectory) }
+    var disk: URL { directory.appending(path: "ubuntu.img") }
+    var vars: URL { directory.appending(path: "vars.fd") }
+    var seed: URL { directory.appending(path: "seed.iso") }
+    private var usernameFile: URL { directory.appending(path: "username") }
+    static let desktopMedia = URL.applicationSupportDirectory.appending(path: "UbuntuDesktop.iso")
     static let pairing = URL.applicationSupportDirectory.appending(path: "DevicePairing.plist")
-    static let release = URL(string: "https://cloud-images.ubuntu.com/releases/noble/release/")!
-    static let filename = "ubuntu-24.04-server-cloudimg-arm64.img"
     static let size: UInt64 = 16 << 30
 
-    static var isInstalled: Bool {
+    var isInstalled: Bool {
         let files = FileManager.default
         return files.fileExists(atPath: disk.path) && files.fileExists(atPath: vars.path)
     }
 
-    static func desktopSetupCommand(for environment: DesktopEnvironment) -> String {
-        #"""
-        sudo /bin/sh -c 'm=$(mktemp -d); mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m" && /bin/bash "$m/setup.sh" \#(environment.rawValue); r=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$r"'
-        """#
+    var savedUsername: String? {
+        if let saved = try? String(contentsOf: usernameFile, encoding: .utf8) {
+            return GuestUsername.isValid(saved) ? saved : nil
+        }
+        return FileManager.default.fileExists(atPath: seed.path) ? release.login : nil
+    }
+
+    func saveUsername(_ username: String?) throws {
+        if let username, !GuestUsername.isValid(username) { throw SetupError.message("Enter a valid username.") }
+        try Data((username ?? "").utf8).write(to: usernameFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func desktopSetupCommand(
+        for option: DesktopSetupOption, release: GuestRelease, completionID: UUID? = nil
+    ) -> String {
+        let privileged: String
+        if release.isUbuntu {
+            privileged = #"""
+            m=$(mktemp -d) || exit;
+            mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m" && /bin/bash "$m/setup.sh" \#(option.rawValue);
+            status=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$status"
+            """#
+        } else {
+            privileged = """
+            m=$(mktemp -d) || exit;
+            if \(setupMediaMount(for: release)); then
+                /bin/sh "$m/setup-guest.sh" \(release.rawValue) \(option.rawValue);
+                status=$?;
+                umount "$m";
+            else
+                echo "Lintra could not mount the desktop setup disk.";
+                status=1;
+            fi;
+            rmdir "$m"; exit "$status"
+            """
+        }
+        let completion = completionID.map { id in
+            " ; result=$?; printf '\\nUBUNTUIOS_SETUP_\(id.uuidString)=%d\\n' \"$result\""
+        } ?? ""
+        return privilegedConsoleCommand(privileged, completion: completion)
+    }
+
+    static func usernameRenameCommand(for release: GuestRelease, old: String, new: String, id: UUID) -> String {
+        guard GuestUsername.isValid(old), GuestUsername.isValid(new) else { return "" }
+        let privileged = """
+        m=$(mktemp -d) || exit;
+        if \(setupMediaMount(for: release)); then
+            /bin/sh "$m/rename-account.sh" queue \(old) \(new) \(id.uuidString) "$1";
+            status=$?; umount "$m";
+        else
+            echo "Could not mount the Lintra setup disk."; status=1;
+        fi;
+        rmdir "$m"; exit "$status"
+        """
+        let completion = " || printf '\\nUBUNTUIOS_RENAME_\(id.uuidString)=1\\n'"
+        return privilegedConsoleCommand(privileged, argument: #" lintra "$(tty)""#, completion: completion)
+    }
+
+    private static func setupMediaMount(for release: GuestRelease) -> String {
+        switch release {
+        case .freebsd:
+            #"mount -t cd9660 -o ro,nosuid,noexec /dev/iso9660/UBUNTUIOSGUI "$m""#
+        case .armbian:
+            #"mount -t iso9660 -o ro,nodev,nosuid,noexec /dev/disk/by-label/UBUNTUIOSGUI "$m""#
+        default:
+            #"""
+            volume=/dev/disk/by-label/UBUNTUIOSGUI;
+            if [ ! -b "$volume" ]; then
+                for serial in /sys/class/nvme/nvme*/serial; do
+                    [ "$(cat "$serial" 2>/dev/null)" = UBUNTUIOSGUI ] || continue;
+                    volume=/dev/$(basename "$(dirname "$serial")")n1;
+                    break;
+                done;
+            fi;
+            mount -t iso9660 -o ro,nodev,nosuid,noexec "$volume" "$m"
+            """#
+        }
+    }
+
+    private static func privilegedConsoleCommand(_ privileged: String, argument: String = "", completion: String) -> String {
+        func shellArgument(_ text: String) -> String {
+            "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        // Keep the command on one line for the serial console.
+        let rootScript = privileged.split(separator: "\n").map { line in
+            line.trimmingCharacters(in: .whitespaces)
+        }.joined(separator: " ")
+        let command = """
+        as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; elif command -v sudo >/dev/null 2>&1; then sudo "$@"; elif command -v doas >/dev/null 2>&1; then doas "$@"; else echo "Sign in as root or use an account with sudo or doas."; return 1; fi; }; as_root /bin/sh -c \(shellArgument(rootScript))\(argument)
+        """
+        return "/bin/sh -c " + shellArgument(command + completion)
     }
 
     static func prepareDesktopMedia(enabled: Bool) throws {
@@ -54,58 +353,114 @@ enum GuestDisk {
         }
     }
 
-    static func install(password: String, status: @escaping @MainActor (String) -> Void) async throws {
-        guard GuestPassword.isValid(password) else {
+    static func writeDisplayMode(_ mode: GuestDisplayMode?) throws {
+        // Sector 1 of the ISO system area is reserved for the guest resize helper.
+        let sectorSize = 4096
+        var block = Data(count: sectorSize)
+        if let mode {
+            let record = Data("ubuntuios resize \(UUID().uuidString.lowercased()) \(mode.width) \(mode.height)\n".utf8)
+            block.replaceSubrange(0..<record.count, with: record)
+        }
+        let handle = try FileHandle(forWritingTo: desktopMedia)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(sectorSize))
+        try handle.write(contentsOf: block)
+    }
+
+    func install(username: String, password: String, status: @escaping @MainActor (String) -> Void) async throws {
+        guard release.usesFirstBootWizard || GuestUsername.canCreate(username) else {
+            throw SetupError.message("Choose a username for your regular guest account.")
+        }
+        guard release.usesFirstBootWizard || GuestPassword.isValid(password) else {
             throw SetupError.message("Choose a password with at least \(GuestPassword.minimumLength) characters and at most 72 UTF-8 bytes.")
         }
-        let (manifest, response) = try await URLSession.shared.data(from: release.appending(path: "SHA256SUMS"))
-        try verifyResponse(response)
-        guard let expected = String(decoding: manifest, as: UTF8.self).split(whereSeparator: \.isNewline)
-            .map({ $0.split(whereSeparator: \.isWhitespace) })
-            .first(where: { $0.count == 2 && $0[1].trimmingCharacters(in: CharacterSet(charactersIn: "*")) == filename })?.first,
-            expected.count == 64 else {
-            throw SetupError.message("Canonical’s checksum for the ARM64 image is unavailable.")
+        guard let image = release.installer else {
+            throw SetupError.message("Import a prepared UEFI ARM64 disk for \(release.name).")
         }
-
-        let (download, downloadResponse) = try await URLSession.shared.download(from: release.appending(path: filename))
+        let expected = try await image.expectedDigest()
+        let (download, response) = try await URLSession.shared.download(from: image.url)
         defer { try? FileManager.default.removeItem(at: download) }
-        try verifyResponse(downloadResponse)
-        await status("Verifying Ubuntu…")
+        try image.verify(response, allowMirror: image.allowsImageMirrors)
+        await status("Verifying \(release.name)…")
         let source = try FileHandle(forReadingFrom: download)
         defer { try? source.close() }
-        var hash = SHA256()
+        var sha256 = SHA256()
+        var sha512 = SHA512()
         while let bytes = try source.read(upToCount: 1 << 20), !bytes.isEmpty {
             try Task.checkCancellation()
-            hash.update(data: bytes)
+            if expected.count == 64 { sha256.update(data: bytes) }
+            else { sha512.update(data: bytes) }
         }
-        let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        let digest = expected.count == 64 ? Array(sha256.finalize()) : Array(sha512.finalize())
+        let actual = digest.map { String(format: "%02x", $0) }.joined()
         guard actual == expected else {
-            throw SetupError.message("The downloaded image did not match Canonical’s checksum. Try again.")
+            throw SetupError.message("The download did not match the publisher’s checksum. Try again.")
         }
 
-        await status("Preparing Ubuntu’s disk…")
+        await status("Preparing the \(release.name) disk…")
         try withStaging { stage in
             let output = stage.appending(path: "ubuntu.img")
-            let code = ubuntu_expand_image(download.path, output.path, size)
-            guard code == 0 else {
-                let description = String(cString: strerror(code))
-                throw SetupError.message("The Ubuntu disk could not be prepared. \(description)")
+            if image.filename.hasSuffix(".raw.xz") {
+                try checkDiskResult(ubuntu_unpack_xz(download.path, output.path, Self.size))
+                try verifyGPT(output)
+            } else {
+                try checkDiskResult(ubuntu_expand_image(download.path, output.path, Self.size))
             }
-            guard let template = Bundle.main.url(forResource: "Seed", withExtension: "iso") else {
-                throw SetupError.message("The initial setup disk is missing from this build.")
+            if !release.usesFirstBootWizard {
+                try writeSeed(username: username, password: password, to: stage.appending(path: "seed.iso"))
+                try Data(username.utf8).write(to: stage.appending(path: "username"),
+                                              options: .completeFileProtectionUntilFirstUserAuthentication)
             }
-            let hashedPassword = Data(GuestPassword.hash(password).utf8)
-            let marker = Data(("UBUNTUIOS_PASSWORD_HASH_" + String(repeating: "X", count: 82)).utf8)
-            var seedImage = try Data(contentsOf: template)
-            guard let range = seedImage.range(of: marker), hashedPassword.count == marker.count else {
-                throw SetupError.message("The initial setup disk could not be prepared.")
-            }
-            seedImage.replaceSubrange(range, with: hashedPassword)
-            try seedImage.write(to: stage.appending(path: "seed.iso"), options: .completeFileProtectionUntilFirstUserAuthentication)
         }
     }
 
-    static func importDisk(_ picked: URL) throws {
+    private func writeSeed(username: String, password: String, to destination: URL) throws {
+        guard let template = Bundle.main.url(forResource: "Seed", withExtension: "iso") else {
+            throw SetupError.message("The initial setup disk is missing from this build.")
+        }
+        let passwordMarker = Data(("UBUNTUIOS_PASSWORD_HASH_" + String(repeating: "X", count: 82)).utf8)
+        let hashedPassword = Data(GuestPassword.hash(password).utf8)
+        var seedImage = try Data(contentsOf: template)
+        guard let range = seedImage.range(of: passwordMarker), hashedPassword.count == passwordMarker.count else {
+            throw SetupError.message("The initial setup disk could not be prepared.")
+        }
+        seedImage.replaceSubrange(range, with: hashedPassword)
+
+        let userMarker = Data("'UBUNTUIOS_LOGIN_USER'".utf8)
+        let quotedName = Data("'\(username)'".padding(toLength: userMarker.count, withPad: " ", startingAt: 0).utf8)
+        var replacements = 0
+        while let range = seedImage.range(of: userMarker) {
+            seedImage.replaceSubrange(range, with: quotedName)
+            replacements += 1
+        }
+        guard replacements == 2 else {
+            throw SetupError.message("The initial setup disk has an invalid account template.")
+        }
+        if release == .freebsd {
+            let adminMarker = Data(("# UBUNTUIOS_ADMIN_SETUP_" + String(repeating: "X", count: 420)).utf8)
+            let config = """
+                - name: root
+                  type: hash
+                  password: '\(String(decoding: hashedPassword, as: UTF8.self))'
+            #
+            """
+            guard let range = seedImage.range(of: adminMarker), config.utf8.count <= adminMarker.count else {
+                throw SetupError.message("The FreeBSD administrator account could not be prepared.")
+            }
+            let padded = config.padding(toLength: adminMarker.count, withPad: " ", startingAt: 0)
+            seedImage.replaceSubrange(range, with: padded.utf8)
+        }
+        try seedImage.write(to: destination, options: .completeFileProtectionUntilFirstUserAuthentication)
+    }
+
+    private func checkDiskResult(_ code: Int32) throws {
+        guard code == 0 else {
+            let description = String(cString: strerror(code))
+            throw SetupError.message("The \(release.name) disk could not be prepared. \(description)")
+        }
+    }
+
+    func importDisk(_ picked: URL) throws {
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
         try withStaging { stage in
@@ -115,16 +470,28 @@ enum GuestDisk {
                 result = Result {
                     let input = try FileHandle(forReadingFrom: source)
                     defer { try? input.close() }
-                    try input.seek(toOffset: 512)
-                    guard try input.read(upToCount: 8) == Data("EFI PART".utf8) else {
-                        throw SetupError.message("Choose a prepared raw ARM64 disk with a GPT partition table.")
+                    let output = stage.appending(path: "ubuntu.img")
+                    if try input.read(upToCount: 4) == Data([0x51, 0x46, 0x49, 0xfb]) {
+                        try checkDiskResult(ubuntu_expand_image(source.path, output.path, 0))
+                        try verifyGPT(output)
+                    } else {
+                        try verifyGPT(source)
+                        try FileManager.default.copyItem(at: source, to: output)
                     }
-                    try FileManager.default.copyItem(at: source, to: stage.appending(path: "ubuntu.img"))
                 }
             }
             if let coordinationError { throw coordinationError }
             guard let result else { throw CocoaError(.fileReadUnknown) }
             try result.get()
+        }
+    }
+
+    private func verifyGPT(_ url: URL) throws {
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        try input.seek(toOffset: 512)
+        guard try input.read(upToCount: 8) == Data("EFI PART".utf8) else {
+            throw SetupError.message("Choose a bootable UEFI ARM64 raw or QCOW2 disk with a GPT partition table.")
         }
     }
 
@@ -162,20 +529,13 @@ enum GuestDisk {
         try privateRecord.setResourceValues(values)
     }
 
-    private static func verifyResponse(_ response: URLResponse) throws {
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.url?.scheme == "https", http.url?.host == release.host else {
-            throw SetupError.message("Canonical’s Ubuntu download is temporarily unavailable.")
-        }
-    }
-
-    private static func withStaging(_ prepare: (URL) throws -> Void) throws {
+    private func withStaging(_ prepare: (URL) throws -> Void) throws {
         try Task.checkCancellation()
         let files = FileManager.default
         guard !files.fileExists(atPath: directory.path) else {
-            throw SetupError.message("This app already has an Ubuntu disk.")
+            throw SetupError.message("This guest already has a disk.")
         }
-        var stage = directory.deletingLastPathComponent().appending(path: ".ubuntu-\(UUID())", directoryHint: .isDirectory)
+        var stage = directory.deletingLastPathComponent().appending(path: ".lintra-\(UUID())", directoryHint: .isDirectory)
         try files.createDirectory(at: stage, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: stage) }
         var values = URLResourceValues()

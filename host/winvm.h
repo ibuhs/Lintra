@@ -12,7 +12,7 @@ typedef struct HvWinVmConfig {
     const char *vars_fd;      /* 64 MB UEFI NVRAM (read/write persistent) */
     const char *disk0;        /* Primary NVMe disk image (raw or .hvsparse) */
     const char *disk1;        /* Optional secondary/installer NVMe disk image (read-only) */
-    const char *desktop_media; /* Optional Ubuntu desktop bootstrap ISO (read-only to guest) */
+    const char *desktop_media; /* Optional guest desktop bootstrap ISO (read-only to guest) */
     const char *share_dir;    /* Optional host folder shared over WebDAV at http://10.0.2.4/ */
     const char *share_sock;   /* Path for internal WebDAV Unix domain socket */
     int ncpus;
@@ -23,11 +23,18 @@ typedef struct HvWinVmConfig {
     void *prealloc_ram;       /* Optional pre-allocated Guest RAM (ledger-exempt on iOS) */
     int no_net;
     int enable_sound;
+    int firmware_desktop;
+    int virtio_storage;
     int log;
     int stats_interval;
 } HvWinVmConfig;
 
 int hv_winvm_create(const HvWinVmConfig *cfg, char *err, size_t errlen);
+/* Replace the boot disk, UEFI variables and optional seed after the guest stops. */
+int hv_winvm_replace_storage(const char *vars, const char *disk, const char *seed, char *err, size_t errlen);
+/* Select the EFI framebuffer and USB HID for FreeBSD. Call while the guest is stopped. */
+int hv_winvm_set_firmware_desktop(int enabled);
+void hv_winvm_set_virtio_storage(int enabled);
 void hv_winvm_prepare_restart(void);
 void hv_winvm_start(int spawn_cpu0, void (*on_exit)(int reason));
 int hv_winvm_run_cpu0(void);
@@ -38,6 +45,7 @@ void hv_winvm_flush_disks(void);
 /* Display & screenshot hooks (any thread) */
 void hv_winvm_set_display_layer(void *ca_metal_layer, int fill);
 int hv_winvm_display_size(uint32_t *w, uint32_t *h);
+void hv_winvm_prefer_virtual_display(int prefer);
 uint64_t hv_winvm_display_frames(void);
 int hv_winvm_save_png(const char *path);
 

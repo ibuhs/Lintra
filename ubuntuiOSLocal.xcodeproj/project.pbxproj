@@ -116,6 +116,7 @@
 		066649CD894C01F45B11BDD7 /* LocalDevicePairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDevicePairing.swift; sourceTree = "<group>"; };
 		0ACABBDE2E4103AB7D8E6EBC /* LocalDevVPN-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LocalDevVPN-LICENSE.txt"; sourceTree = "<group>"; };
 		1A63601F772F52E7C64339C1 /* TerminalKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalKey.swift; sourceTree = "<group>"; };
+		1BE41353BEFF091DEAC919D9 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		1D25F51A4CD48D3D2082A69E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = UbuntuVM.c; sourceTree = "<group>"; };
 		28F589EBAF88D99B83BF4275 /* Firmware */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Firmware; path = Resources/Firmware; sourceTree = SOURCE_ROOT; };
@@ -262,6 +263,14 @@
 			path = Native;
 			sourceTree = "<group>";
 		};
+		9EFEC6F924D5ADB308AD34A5 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				1BE41353BEFF091DEAC919D9 /* Signing.xcconfig */,
+			);
+			path = ios;
+			sourceTree = "<group>";
+		};
 		A2F15A1413F4CF410AA0775D /* Tunnel */ = {
 			isa = PBXGroup;
 			children = (
@@ -311,6 +320,7 @@
 				28F589EBAF88D99B83BF4275 /* Firmware */,
 				81825CF298CF2F6D5C5AD99F /* LICENSE */,
 				F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */,
+				9EFEC6F924D5ADB308AD34A5 /* ios */,
 				8C3B7539956DCB8F2F585124 /* JITHelper */,
 				111BA0214856FA61EE0E55C6 /* Resources */,
 				583DAFF7E1CD202021846ED9 /* Shared */,
@@ -538,6 +548,7 @@
 					"$(PROJECT_DIR)/core",
 					"$(PROJECT_DIR)/devices",
 					"$(PROJECT_DIR)/host",
+					"$(PROJECT_DIR)/ios/deps/include",
 				);
 				INFOPLIST_FILE = "ios/App-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -549,7 +560,7 @@
 					"$(PROJECT_DIR)/ios/deps/lib",
 					"$(PROJECT_DIR)/ios/deps/idevice",
 				);
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UBUNTUIOS_EMBEDDED_VPN";
@@ -591,6 +602,7 @@
 					"$(PROJECT_DIR)/core",
 					"$(PROJECT_DIR)/devices",
 					"$(PROJECT_DIR)/host",
+					"$(PROJECT_DIR)/ios/deps/include",
 				);
 				INFOPLIST_FILE = "ios/App-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -602,7 +614,7 @@
 					"$(PROJECT_DIR)/ios/deps/lib",
 					"$(PROJECT_DIR)/ios/deps/idevice",
 				);
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UBUNTUIOS_EMBEDDED_VPN";
@@ -614,6 +626,7 @@
 		};
 		82D8D8CA81FCC8E1DF936D0A /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1BE41353BEFF091DEAC919D9 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -669,7 +682,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
 			};
 			name = Release;
 		};
@@ -724,6 +736,7 @@
 		};
 		B2E80AA4BCF4115C8EAC64B0 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1BE41353BEFF091DEAC919D9 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -786,7 +799,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
 			};
 			name = Debug;
 		};

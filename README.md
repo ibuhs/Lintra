@@ -1,82 +1,142 @@
 <p align="center">
-  <img src="Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Ubuntu iOS app icon" width="104">
+  <img src="Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Lintra app icon" width="104">
 </p>
 
-<h1 align="center">Ubuntu iOS</h1>
+<h1 align="center">Lintra</h1>
 
-<p align="center"><strong>Ubuntu ARM64 on your iPhone or iPad.</strong></p>
+<p align="center"><strong>Run Linux and FreeBSD locally on iPhone and iPad.</strong></p>
 
 <p align="center">
-  Run Ubuntu 24.04 LTS in a local virtual machine with a full-screen terminal and a choice of Xfce or Ubuntu Desktop (GNOME).<br>
-  Both modes use the same Ubuntu disk, files, and account.
+  Open an ARM64 console or desktop from the same guest disk.<br>
+  On iPhone Duo, the desktop sits above the hinge and the keyboard and trackpad sit below.
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <strong><a href="https://discord.gg/Y5zKSrMETU">Join Discord</a></strong> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#arm64-guests">Guests</a> ·
+  <a href="#roadmap">Roadmap</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="#credits">Credits</a> ·
-  <a href="#license">License</a>
+  <a href="#credits">Credits</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/iphone-setup.png" alt="Ubuntu iOS on iPhone with Install Ubuntu and Developer Connection controls" width="189">
-  <img src="docs/images/iphone-console.png" alt="Edge-to-edge Ubuntu ARM64 shell on iPhone with floating controls" width="189">
-  <img src="docs/images/duo-console.png" alt="iPhone Duo split with the Ubuntu console on top and the keyboard below" width="282">
-</p>
+## Screenshots
 
-<p align="center"><sub>Install Ubuntu · Open the full-screen console · Work above the fold on iPhone Duo</sub></p>
+<table>
+  <tr>
+    <td align="center" valign="top" width="62%">
+      <a href="docs/images/lintra-duo-laptop.webp"><img src="docs/images/lintra-duo-laptop.webp" alt="Ubuntu Desktop running on a physical iPhone Duo, with Lintra’s keyboard and trackpad below the fold" width="330"></a>
+      <br><strong>iPhone Duo in laptop mode</strong>
+    </td>
+    <td align="center" valign="top" width="38%">
+      <a href="docs/images/lintra-desktop-portrait.png"><img src="docs/images/lintra-desktop-portrait.png" alt="Lintra in portrait with an Ubuntu terminal window, keyboard, and RAM and thermal overlay" width="202"></a>
+      <br><strong>Ubuntu Desktop in portrait</strong>
+    </td>
+  </tr>
+</table>
 
-## Ubuntu on device
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/images/lintra-ubuntu-debian.png"><img src="docs/images/lintra-ubuntu-debian.png" alt="Lintra launcher with Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 cards" width="330"></a>
+      <br><strong>Ubuntu and Debian</strong>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/images/lintra-fedora-alpine-freebsd.png"><img src="docs/images/lintra-fedora-alpine-freebsd.png" alt="Lintra launcher with Fedora 45, Alpine Linux 3.24, and FreeBSD 15.1 cards" width="330"></a>
+      <br><strong>Fedora, Alpine, and FreeBSD</strong>
+    </td>
+  </tr>
+</table>
 
-- **Install from Canonical.** Ubuntu iOS downloads the Ubuntu Server ARM64 cloud image, verifies its SHA-256 checksum, and prepares a 16 GiB sparse NVMe disk. You can also import a prepared, UEFI-bootable raw ARM64 disk.
-- **Keep your work between boots.** Your disk and UEFI settings stay in the app’s local container. The guest uses VirtIO networking with user-mode NAT.
-- **Work in a full-screen terminal.** The console fills the display. **Keyboard** and **Ubuntu Options** float at the lower right. The Cast-inspired keyboard includes Ctrl, Alt, arrows, shell shortcuts, and an Fn row. Typing returns you to the latest output. You can switch to the iOS keyboard from the panel. On a half-open iPhone Duo in portrait, the console stays above the fold and a taller keyboard and terminal shortcuts fill the lower half.
-- **Start an Ubuntu desktop.** Choose lightweight Xfce or Ubuntu Desktop with GNOME. The graphical session fills the available display with the whole framebuffer. Tap to click, drag to move or select, press and hold for right-click, and use two fingers to scroll.
-- **Enable JIT on the device.** On iOS 27 or later, pair from Developer Mode with a PIN. On iOS 26, import an existing pairing record.
+The first photo shows Ubuntu Desktop on a physical iPhone Duo. Select any image to view it at full size.
 
-<p align="center">
-  <img src="docs/images/ipad-console.png" alt="Ubuntu terminal on an iPad in landscape with its keyboard centered at the bottom" width="760">
-</p>
-<p align="center"><sub>Ubuntu console and full keyboard on iPad in landscape</sub></p>
+<details>
+<summary>Earlier console and desktop captures</summary>
 
-The screenshots show Ubuntu iOS in iOS Simulator. The console displays output from a verified ARM64 guest session, and the Duo screenshot uses simulated half-open posture. Ubuntu boot, login, and shell command execution were also verified on a physical iPhone Duo using debugger-assisted JIT.
+[Guest setup on iPhone](docs/images/iphone-setup.png) · [iPhone console](docs/images/iphone-console.png) · [iPad console](docs/images/ipad-console.png) · [Duo console layout](docs/images/duo-console.png) · [Ubuntu Xfce](docs/images/ubuntu-desktop.png)
 
-## Quick start
+These earlier captures come from iOS Simulator and the macOS VM test runner.
 
-Use an ARM64 iPhone or iPad running iOS or iPadOS 26 or later. Install a development-signed build and enable **Developer Mode**.
+</details>
 
-1. Open **Ubuntu iOS → Install Ubuntu** and choose a password of at least four characters for the `ubuntu` user. Allow the download and disk preparation to finish.
-2. In **Developer Connection**, pair the device and enable JIT.
-   - **iOS 27 or later.** On Wi-Fi, tap **Pair This Device** and allow Local Network access. In **Settings → Privacy & Security → Developer Mode**, tap **Pair with Ubuntu iOS** and enter the PIN shown by the app. Return to Ubuntu iOS and approve the VPN configuration when prompted.
-   - **iOS 26 or an existing pairing record.** Tap **Pairing Record**, select the record for this device, and tap **Enable JIT** if needed.
-   - **External VPN build.** Tap **Connect LocalDevVPN**, then return to Ubuntu iOS.
-3. Tap **Start Ubuntu**, open the keyboard, and sign in as `ubuntu` with the password you chose. First boot can take longer while cloud-init prepares the guest. Shut down with **Ubuntu Options → Shut Down Ubuntu** or `sudo poweroff`. **Back to Ubuntu iOS** returns to the launcher while the VM keeps running.
+## What you can do
 
-### Start Ubuntu Desktop
+- **Boot ARM64 guests on the device.** Download an official image through Lintra or import a prepared disk. Each guest keeps its own files and UEFI settings between boots.
+- **Switch between console and desktop.** Use the full-screen serial console or start GNOME or Xfce, depending on the guest. Ubuntu Desktop can browse apps through GNOME Software and Flathub after setup.
+- **Work above the hinge.** On a half-open iPhone Duo in portrait, Lintra places the guest display above the fold and the keyboard below it. Desktop mode adds a trackpad.
+- **Zoom and resize the desktop.** Pinch up to 4×, drag to pan while zoomed, or use **Desktop Options → Reset Zoom**. Ubuntu also supports automatic guest resizing with device rotation once configured.
+- **Pair and enable JIT.** Pair from Developer Mode on iOS or iPadOS 27 and later, or import a pairing record for your device.
+- **Monitor the session.** Turn on **Show RAM and Thermal Status** in Settings or the session menu to see Lintra’s memory footprint and the device’s thermal state.
 
-1. With Ubuntu stopped, tap **Start Ubuntu Desktop**. On first launch, tap **Open Setup Console** and sign in to Ubuntu.
-2. Tap **Install Desktop** and choose **Xfce** or **Ubuntu Desktop (GNOME)**. GNOME installs Canonical's `ubuntu-desktop-minimal` packages on the same disk and uses software rendering. Keep the app open and connected while Ubuntu downloads and installs the packages. Enter your Ubuntu password if `sudo` prompts for it.
-3. Sign in at the graphical login with the same Ubuntu account. On a half-open iPhone Duo, the desktop sits above the hinge, with the keyboard and trackpad below. Slide on the trackpad to move the pointer, tap to click, and use two fingers to right-click or scroll. To drag, tap once, then quickly touch again and slide. The floating **Desktop Options** menu includes the iOS keyboard and the serial console.
+## ARM64 guests
 
-Future desktop boots go straight to the graphical login. To add the other environment, open **Desktop Options → Install Desktop Environment**. When both are installed, sign out and choose **Ubuntu on Xorg** or **Xfce Session** from the login screen's session menu. **Start Ubuntu** boots to the terminal. Both environments and your files stay on the same disk.
+| Guest | Image or setup | Desktop |
+| --- | --- | --- |
+| **Ubuntu 24.04 LTS** | Official server cloud image. [Ubuntu 24.04](https://cloud-images.ubuntu.com/releases/noble/release/) | GNOME on Xorg or Xfce |
+| **Ubuntu 26.04 LTS** | Official server cloud image. [Ubuntu 26.04](https://cloud-images.ubuntu.com/releases/resolute/release/) | GNOME on Wayland |
+| **Debian 13** | Generic ARM64 cloud image. [Debian](https://cloud.debian.org/images/cloud/trixie/20261123-2671/) | Xfce |
+| **Fedora 45** | Fedora Cloud Base ARM64. [Fedora](https://fedoraproject.org/cloud/download/) | Xfce |
+| **Alpine Linux 3.24** | ARM64 cloud-init image. [Alpine Linux](https://www.alpinelinux.org/cloud/) | Xfce |
+| **FreeBSD 15.1** | ARM64 UFS cloud-init image. [FreeBSD](https://download.freebsd.org/releases/VM-IMAGES/15.1-RELEASE/aarch64/Latest/) | Xfce on the EFI framebuffer |
+| **Armbian 26.11** | UEFI ARM64 image based on Debian. [Armbian](https://armbian.com/boards/uefi-arm64) | Xfce |
+| **CentOS Stream 10** | GenericCloud ARM64. [CentOS Stream](https://cloud.centos.org/centos/10-stream/aarch64/images/) | GNOME on Wayland |
+| **Arch Linux ARM** | Import a prepared disk built from the generic AArch64 filesystem. [Arch Linux ARM](https://archlinuxarm.org/platforms/armv8/generic) | Xfce |
 
-The display scales the guest framebuffer to fill the screen, including in portrait. GNOME's guest screen lock is disabled with the shared LightDM login.
+Lintra verifies publisher checksums for its in-app downloads. Disk import accepts a UEFI-bootable ARM64 raw or standalone QCOW2 disk with a GPT partition table and a serial console.
 
-<p align="center">
-  <img src="docs/images/ubuntu-desktop.png" alt="Xfce desktop running in the Ubuntu iOS ARM64 virtual machine" width="640">
-</p>
-<p align="center"><sub>Xfce running on Ubuntu 24.04 LTS in the project's macOS VM test runner</sub></p>
+## Getting started
+
+You’ll need a development-signed build, an ARM64 iPhone or iPad on iOS or iPadOS 26 or later, and **Developer Mode** enabled. [Build from source](#build-from-source)
+
+1. **Connect the developer session.** Open **Settings → Developer Connection** in Lintra. On iOS or iPadOS 27 or later, connect to Wi-Fi and tap **Pair This Device**. Allow Local Network access, then enter Lintra’s PIN in **Settings → Privacy & Security → Developer Mode → Pair with Lintra**. On version 26, use **Pairing Record** to import an existing record for the device. Approve the VPN configuration or connect LocalDevVPN, then tap **Enable JIT** if needed.
+2. **Add a guest.** Tap **Install** to download an image and choose a username and a password of at least four characters. Armbian handles account setup in its own first-boot wizard. Imported disks use the accounts already on the disk.
+3. **Start the guest.** Tap **Start** for a console, or **Start Desktop** for the graphical session. Lintra enters a saved console username at the login prompt. Enter that account’s password. The first boot may take longer while the guest prepares its disk and account.
+4. **End the session.** Use **Guest Options → Shut Down Guest** or the guest’s own shutdown command. **Back to Lintra** takes you to the launcher while the guest continues running.
+
+Tap **Console Username** on a guest card to set or turn off autofill. To change the account inside the guest, use **Rename Guest Account** with administrator access. For a new password, sign in to that account and choose **Guest Options → Change Guest Password**.
+
+### Set up a desktop
+
+1. With the guest stopped, tap **Start Desktop → Open Setup Console** and sign in.
+2. Choose **Install Xfce** or **Install GNOME** and follow the administrator prompt. Keep Lintra open and connected while the guest downloads packages.
+3. Sign in on the graphical display. Later desktop boots go directly to that login screen.
+
+<details>
+<summary>Guest-specific setup and display options</summary>
+
+- **Armbian.** Complete the first-boot wizard on the guest display. From the guest shell, use **Desktop Options → Enter Xfce Setup Command** and press Return. [Armbian first-boot setup](https://docs.armbian.com/getting-started/first-boot-and-login/)
+- **FreeBSD.** For an in-app install, use `root` and the password you chose to run desktop setup. Use your regular guest account at the graphical login.
+- **Arch Linux ARM.** Use an administrator shell for **Install Xfce**. For the prepared Lintra disk, sign in as `alarm`, run `su -`, and enter the root password before starting setup. Sign in to Xfce with your regular Arch account.
+- **Ubuntu 24.04.** Choose Xfce or GNOME on Xorg. You can install the other environment later through **Desktop Options → Desktop Setup** and choose the session at login.
+- **Ubuntu display and apps.** Use **Desktop Options → Update Display Modes** to refresh the guest’s resolution choices. Choose **Set Up Display Resizing** to enable rotation-aware resizing. For an existing desktop, **Install App Store** adds GNOME Software with Flathub access. [Flathub](https://flathub.org/en/setup/Ubuntu)
+
+</details>
+
+## Roadmap
+
+These are proposed additions as Lintra grows.
+
+| Priority | Feature | What it would add |
+| --- | --- | --- |
+| **Next** | Files and clipboard sharing | Send files between iOS Files and the guest, and copy text between iOS and the guest desktop. |
+| **Next** | Desktop setup recovery | Save installer logs, explain why setup stopped, and retry from the app. |
+| **Next** | Disk checkpoints and backups | Take a checkpoint while a guest is shut down, restore after an upgrade, and export a VM for safekeeping. |
+| **Later** | Multiple VMs per distro | Name and duplicate machines so a clean install and a test VM can live side by side. |
+| **Later** | Per-VM performance settings | Pick RAM, CPU cores, and display resolution. Add a battery-saving preset for longer iPhone sessions. |
+| **Later** | External displays and guest audio | Put the guest desktop on a monitor while the device provides input, and play guest sound through iOS. |
+| **Later** | Local port forwarding | Open a web app running in the guest from Safari on the same device. |
+| **Later** | More ARM64 guests | Evaluate Ubuntu 22.04 LTS, Ubuntu 26.10, and openSUSE Leap or Tumbleweed with boot and graphical login tests. |
 
 ## Build from source
 
-Build on Apple Silicon with Xcode 27.1 or later. Homebrew supplies the build tools.
+Build on an Apple Silicon Mac with Xcode 27.1 or later.
 
 ```sh
 brew install xcodegen qemu pkgconf meson ninja python
 ./scripts/build.sh
 ```
 
-The build stages EDK2 firmware, prepares the pinned iOS dependencies, and generates the Xcode projects. To produce a signed IPA, pass your Apple development team and a bundle identifier that it can provision.
+Pass your Apple development team and a bundle identifier it can provision to produce a signed IPA.
 
 ```sh
 UBUNTUIOS_TEAM=YOUR_TEAM_ID UBUNTUIOS_BUNDLE_ID=your.bundle.id ./scripts/build.sh
@@ -84,12 +144,17 @@ UBUNTUIOS_TEAM=YOUR_TEAM_ID UBUNTUIOS_BUNDLE_ID=your.bundle.id ./scripts/build.s
 
 | Build | Output | Developer connection |
 | --- | --- | --- |
-| Default | `build/ubuntuiOS.ipa` | Built-in VPN. The signing team needs the Network Extensions capability. |
-| `UBUNTUIOS_VPN_MODE=external` | `build/ubuntuiOSExternalVPN.ipa` | Connects through the separate LocalDevVPN app. |
+| Default | `build/ubuntuiOS.ipa` | Embedded VPN. The signing team needs the Network Extensions capability. |
+| `UBUNTUIOS_VPN_MODE=external` | `build/ubuntuiOSExternalVPN.ipa` | Uses a separate installation of [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN). |
 
-The script produces an unsigned Xcode build when a team ID is omitted. Keep the bundled ExtensionKit JIT helper when signing.
+For a manual Xcode install, run `./scripts/prepare.sh` first. Create `ios/Signing.local.xcconfig` with the settings below to apply your signing team and bundle identifier to the app and its extensions. This file is ignored by Git.
 
-For an Xcode install, open `ubuntuiOSLocal.xcodeproj` for the built-in VPN or `ubuntuiOS.xcodeproj` for the external VPN. Select the `ubuntuiOS` scheme and your device, then press **⌘R**. The shared Run scheme leaves **Debug executable** off so **Enable JIT** can use the app's developer connection. Keep that setting off when starting Ubuntu.
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+UBUNTUIOS_BUNDLE_ID = your.bundle.id
+```
+
+Open `ubuntuiOSLocal.xcodeproj` for the embedded VPN or `ubuntuiOS.xcodeproj` for the external VPN. Select the **ubuntuiOS** scheme and your device, then run. Keep **Debug executable** off in the Run scheme so Lintra can use its developer connection for JIT. The build script produces an unsigned Xcode build when you omit `UBUNTUIOS_TEAM`.
 
 ### Verify the engine and keyboard
 
@@ -97,34 +162,32 @@ For an Xcode install, open `ubuntuiOSLocal.xcodeproj` for the built-in VPN or `u
 make test-core test-terminal
 ```
 
-To boot a prepared raw ARM64 disk with the macOS test runner, install `libslirp` with Homebrew and run `make build/winvm`. The runner’s `--help` lists the firmware, disk, and serial options.
+To test a prepared ARM64 raw disk on the Mac, install `libslirp` through Homebrew and run `make build/winvm`. The test runner’s `--help` lists firmware, disk, and serial options.
 
 ## Credits
 
-### VM and interface
+| Project | Contribution |
+| --- | --- |
+| **WindowsiOS** by Ammaar Reshi and contributors | The ARM64 VM and virtual hardware Lintra adapts. The Windows iOS build also informed on-device pairing and desktop zoom. [Upstream WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) · [Windows iOS](https://github.com/ibuhs/WindowsiOS) |
+| **Henge / HengeVM** and **Husk** by Levii and contributors | ARM64 dynamic translation, the software MMU, iOS JIT integration, and dependency build work. [Henge](https://github.com/Leviidev/Henge) · [Henge PR #7](https://github.com/Leviidev/Henge/pull/7) · [Husk](https://github.com/Leviidev/Husk) |
+| **Vehla for iOS and Vehla Cast** by Kaila Labs | Design reference for the keyboard, trackpad, and hinge-aware laptop layout. [Vehla](https://vehla.app/) |
+| **StikDebug, StikJIT, and idevice** | StikDebug informed the developer connection workflow. The bundled helper uses StikJIT 2.0.1, and pairing uses Jackson Coxson’s idevice library. [StikDebug](https://github.com/StikDebug/StikDebug) · [StikJIT 2.0.1](https://github.com/StikDebug/StikJIT/releases/tag/2.0.1) · [idevice](https://github.com/jkcoxson/idevice) |
+| **LocalDevVPN / StosVPN** by the SideStore Team, Stossy11, Magesh K, and contributors | The embedded packet tunnel and the external VPN option. [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) · [Source fork](https://github.com/seomin0610/LocalDevVPN) · [StosVPN license](Tunnel/LocalDevVPN-LICENSE.txt) |
+| **LinuxRunner, iSH, and ios-linuxkit** | Earlier Linux-on-iOS work credited by WindowsiOS. [LinuxRunner](https://github.com/mxhm11cr/LinuxRunner) · [iSH](https://github.com/ish-app/ish) · [ios-linuxkit](https://github.com/rcarmo/ios-linuxkit) |
+| **TianoCore EDK2 and QEMU** | ArmVirt UEFI firmware and the QCOW2 disk format used by the image converter. [EDK2 ArmVirtPkg](https://github.com/tianocore/edk2/tree/master/ArmVirtPkg) · [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html) |
+| **VirtIO** | The device specification for Lintra’s virtual display, input, network, and storage interfaces. [OASIS VirtIO 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html) |
+| **libslirp, GLib, proxy-libintl, libffi, and PCRE2** | User-mode networking and its supporting libraries. [libslirp](https://gitlab.freedesktop.org/slirp/libslirp) · [UTM release mirror](https://github.com/utmapp/libslirp/releases/tag/v4.9.1-release-mirror) · [GLib](https://docs.gtk.org/glib/) · [proxy-libintl](https://github.com/frida/proxy-libintl) · [libffi](https://github.com/libffi/libffi) · [PCRE2](https://github.com/PCRE2Project/pcre2) |
+| **zlib and XZ Utils** | Compressed QCOW2 clusters and the compressed FreeBSD disk download. [zlib](https://zlib.net/) · [XZ Utils](https://tukaani.org/xz/) |
+| **cloud-init** | NoCloud first-boot account setup on supported guest images. [cloud-init NoCloud](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html) |
+| **GNOME, Xfce, LightDM, X.Org, and Wayland** | Desktop sessions, graphical sign-in, and the guest display stack. [GNOME](https://www.gnome.org/) · [Xfce](https://xfce.org/) · [LightDM](https://github.com/canonical/lightdm) · [X.Org](https://www.x.org/) · [Wayland](https://wayland.freedesktop.org/) |
+| **GNOME Software, Flatpak, and Flathub** | App browsing and installation inside Ubuntu Desktop. [GNOME Software](https://apps.gnome.org/Software/) · [Flatpak](https://flatpak.org/) · [Flathub](https://flathub.org/) |
 
-| Project | Contribution | Source |
-| --- | --- | --- |
-| **WindowsiOS** by Ammaar Reshi and contributors | The ARM64 VM and virtual hardware Ubuntu iOS adapts, including UEFI, ACPI, NVMe, and the Windows 11 Local setup that informed on-device pairing. | [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) |
-| **Henge / HengeVM** by Levii and contributors | The foundational ARM64 dynamic translator, software MMU, and iOS JIT integration. | [Henge](https://github.com/Leviidev/Henge) · [Community work in PR #7](https://github.com/Leviidev/Henge/pull/7) |
-| **Husk** by Levii and contributors | Upstream work on JIT, on-device pairing, and iOS dependency builds. | [Husk](https://github.com/Leviidev/Husk) |
-| **Vehla for iOS and Cast** | The design reference for the Liquid Glass interface, keyboard, and hinge-aware layout. | [Vehla](https://vehla.app/) |
-| **LinuxRunner, iSH, and ios-linuxkit** | Earlier Linux-on-iOS projects credited in the WindowsiOS lineage. | [LinuxRunner](https://github.com/mxhm11cr/LinuxRunner) · [iSH](https://github.com/ish-app/ish) · [ios-linuxkit](https://github.com/rcarmo/ios-linuxkit) |
+Thanks to the Ubuntu, Debian, Fedora, Alpine Linux, FreeBSD, Armbian, CentOS Stream, and Arch Linux ARM communities for the guest images, packages, and artwork used in the catalog. [Guest sources](#arm64-guests) · [Artwork and third-party notices](THIRD_PARTY_NOTICES.md)
 
-### Pairing, firmware, and guest
+The build uses Xcode, Homebrew, XcodeGen, Meson, Ninja, pkgconf, and Python. [Xcode](https://developer.apple.com/xcode/) · [Homebrew](https://brew.sh/) · [XcodeGen](https://github.com/yonaskolb/XcodeGen) · [Meson](https://mesonbuild.com/) · [Ninja](https://ninja-build.org/) · [pkgconf](https://github.com/pkgconf/pkgconf) · [Python](https://www.python.org/)
 
-| Project | Contribution | Source |
-| --- | --- | --- |
-| **StikDebug and StikJIT** | The on-device debugger workflow and the StikJIT framework used by the bundled JIT helper. | [StikDebug](https://github.com/StikDebug/StikDebug) · [StikJIT 2.0.1](https://github.com/StikDebug/StikJIT/releases/tag/2.0.1) |
-| **idevice** by Jackson Coxson and contributors | The remote-pairing protocol implementation. | [idevice](https://github.com/jkcoxson/idevice) · [Bundled notice](Resources/idevice-LICENSE.txt) |
-| **LocalDevVPN / StosVPN** by the SideStore Team, with work by Stossy11 and Magesh K | Ubuntu iOS uses LocalDevVPN code for its optional embedded packet tunnel. The external build connects through LocalDevVPN. | [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) · [Source fork](https://github.com/seomin0610/LocalDevVPN) · [Bundled license](Tunnel/LocalDevVPN-LICENSE.txt) |
-| **Canonical Ubuntu and cloud-init** | The Ubuntu Server 24.04 LTS ARM64 guest image and NoCloud first-boot account setup. | [Ubuntu cloud images](https://cloud-images.ubuntu.com/releases/noble/release/) · [cloud-init NoCloud](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html) |
-| **Xfce, GNOME, LightDM, and X.Org** | The guest desktop environments, shared graphical login, and framebuffer display. Ubuntu installs them from its package repositories. | [Xfce](https://xfce.org/) · [Ubuntu Desktop Minimal](https://packages.ubuntu.com/noble-updates/arm64/ubuntu-desktop-minimal) · [LightDM](https://github.com/canonical/lightdm) · [X.Org framebuffer driver](https://packages.ubuntu.com/noble/xserver-xorg-video-fbdev) |
-| **TianoCore EDK2 and QEMU** | ArmVirt UEFI firmware staged from the QEMU distribution at build time and format documentation used for image conversion. | [EDK2 ArmVirtPkg](https://github.com/tianocore/edk2/tree/master/ArmVirtPkg) · [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html) |
-| **libslirp, GLib, proxy-libintl, libffi, PCRE2, and zlib** | User-mode networking, its supporting libraries, and compressed QCOW2 cluster decoding. | [libslirp release mirror](https://github.com/utmapp/libslirp/releases/tag/v4.9.1-release-mirror) · [GLib](https://docs.gtk.org/glib/) · [proxy-libintl](https://github.com/frida/proxy-libintl) · [libffi](https://github.com/libffi/libffi) · [PCRE2](https://github.com/PCRE2Project/pcre2) · [zlib](https://zlib.net/) |
-
-The build uses Xcode, Homebrew, XcodeGen, Meson, Ninja, pkgconf, and Python. The Home Screen icon is derived from the project’s original artwork. [App artwork](app_icon.png) [Xcode](https://developer.apple.com/xcode/) · [Homebrew](https://brew.sh/) · [XcodeGen](https://github.com/yonaskolb/XcodeGen) · [Meson](https://mesonbuild.com/) · [Ninja](https://ninja-build.org/) · [pkgconf](https://github.com/pkgconf/pkgconf) · [Python](https://www.python.org/)
+The Lintra icon uses the project’s original artwork. [App artwork](app_icon.png)
 
 ## License
 
-Ubuntu iOS project code is licensed under the **GNU General Public License, version 2 or later** (`GPL-2.0-or-later`). GPLv3 is among the versions permitted by that grant for code covered by it. Third-party components carry their respective licenses and notices. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [GPL-2.0-or-later reference](https://spdx.org/licenses/GPL-2.0-or-later.html)
+Lintra’s project code is licensed under the **GNU General Public License, version 2 or later** (`GPL-2.0-or-later`). Third-party projects retain their own terms. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

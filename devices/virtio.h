@@ -44,12 +44,14 @@ typedef struct HvVirtio {
     uint32_t config_len;
     void (*notify)(struct HvVirtio *v, int q);
     void (*config_write)(struct HvVirtio *v, uint32_t off, uint64_t val, unsigned size);
+    void (*on_reset)(struct HvVirtio *v);
     void *dev;
 } HvVirtio;
 
 /* device_id is the virtio device type (1 net, 2 block); PCI IDs default to the
    modern 0x1af4:0x1040+id and may be changed afterwards. */
 void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_code, int nq, uint64_t features);
+void hv_virtio_reset(HvVirtio *v);
 
 /* 1 and an element if the driver made one available, 0 if not, -1 if the ring is broken. */
 int hv_virtq_pop(HvVirtio *v, int q, HvVirtqElem *e);

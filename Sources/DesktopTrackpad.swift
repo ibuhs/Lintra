@@ -9,6 +9,7 @@ final class DesktopPointer {
 
     private var position = CGPoint(x: 0.5, y: 0.5)
     private var dragSurfaces: Set<Surface> = []
+    var onTrackpadMove: ((CGPoint) -> Void)?
 
     private var buttons: UInt8 { dragSurfaces.isEmpty ? 0 : Button.left.rawValue }
 
@@ -24,6 +25,7 @@ final class DesktopPointer {
             x: position.x + delta.x * gain / width,
             y: position.y + delta.y * gain / (width * 0.75)
         ))
+        onTrackpadMove?(position)
     }
 
     func click(_ button: Button, at point: CGPoint? = nil) {

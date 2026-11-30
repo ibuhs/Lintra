@@ -90,18 +90,18 @@ final class LocalDevicePairing: NSObject, ObservableObject, @preconcurrency NetS
     func netServiceDidPublish(_ sender: NetService) {
         guard sender === service, let listener, let attempt else { return }
 
-        status = "In Settings → Privacy & Security → Developer Mode, tap Pair with Ubuntu iOS."
+        status = "In Settings → Privacy & Security → Developer Mode, tap Pair with Lintra."
         let request = BGContinuedProcessingTaskRequest(
-            identifier: taskID, title: "Pair Ubuntu iOS", subtitle: "Waiting for Developer Mode"
+            identifier: taskID, title: "Pair Lintra", subtitle: "Waiting for Developer Mode"
         )
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            fallbackTask = UIApplication.shared.beginBackgroundTask(withName: "Pair Ubuntu iOS") { [weak self] in
+            fallbackTask = UIApplication.shared.beginBackgroundTask(withName: "Pair Lintra") { [weak self] in
                 Task { @MainActor in
                     guard let self, self.attempt == attempt else { return }
-                    self.finish("Return to Ubuntu iOS and try pairing again.")
+                    self.finish("Return to Lintra and try pairing again.")
                 }
             }
         }
@@ -140,7 +140,7 @@ final class LocalDevicePairing: NSObject, ObservableObject, @preconcurrency NetS
         status = "Enter this code in Developer Mode."
         updateBackgroundTask()
         let content = UNMutableNotificationContent()
-        content.title = "Ubuntu iOS pairing code"
+        content.title = "Lintra pairing code"
         content.body = pin
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(
@@ -151,7 +151,7 @@ final class LocalDevicePairing: NSObject, ObservableObject, @preconcurrency NetS
     private func updateBackgroundTask() {
         guard let task = backgroundTask, let pin else { return }
         task.progress.completedUnitCount = 2
-        task.updateTitle("Ubuntu iOS pairing code", subtitle: pin)
+        task.updateTitle("Lintra pairing code", subtitle: pin)
     }
 
     private func finish(_ status: String) {

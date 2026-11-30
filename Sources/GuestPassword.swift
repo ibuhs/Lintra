@@ -2,6 +2,38 @@
 import CryptoKit
 import Foundation
 
+enum GuestUsername {
+    static let maximumLength = 20
+    private static let systemAccounts: Set<String> = [
+        "root", "toor", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp",
+        "operator", "proxy", "www", "www-data", "backup", "list", "irc", "nobody", "nogroup",
+        "messagebus", "sshd", "ntp", "smmsp", "bind", "polkitd", "avahi", "cups", "lightdm", "gdm"
+    ]
+
+    static func isValid(_ username: String) -> Bool {
+        let bytes = username.utf8
+        guard let first = bytes.first, (97...122).contains(first), bytes.count <= maximumLength else {
+            return false
+        }
+        return bytes.dropFirst().allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
+    }
+
+    static func canCreate(_ username: String) -> Bool {
+        isValid(username) && !systemAccounts.contains(username) && !username.hasPrefix("systemd-")
+    }
+
+    static func isLoginPrompt(_ line: Substring) -> Bool {
+        if line == "login: " { return true }
+        let suffix = " login: "
+        guard line.hasSuffix(suffix) else { return false }
+        let host = line.dropLast(suffix.count)
+        return !host.isEmpty && host.lowercased() != "last" && host.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                || $0 == 45 || $0 == 46 || $0 == 95
+        }
+    }
+}
+
 enum GuestPassword {
     static let minimumLength = 4
 

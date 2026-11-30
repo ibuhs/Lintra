@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "UbuntuNative.h"
 #include <TargetConditionals.h>
+#include <mach/mach.h>
+
+uint64_t ubuntu_app_memory_bytes(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    kern_return_t result = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count);
+    return result == KERN_SUCCESS && count >= TASK_VM_INFO_REV1_COUNT ? info.phys_footprint : 0;
+}
 
 #if !TARGET_OS_SIMULATOR
 #include "winios_jit.h"
 #include "winvm.h"
 
 #include <os/lock.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +27,7 @@
 static _Atomic bool running;
 static _Atomic int last_exit;
 static bool configured;
+static char active_disk[PATH_MAX];
 static os_unfair_lock console_lock = OS_UNFAIR_LOCK_INIT;
 static uint8_t console[CONSOLE_BUFFER];
 static size_t console_start, console_length;
@@ -84,7 +94,7 @@ bool ubuntu_debugger_attached(void) { return winios_jit_is_debugger_attached(); 
 bool ubuntu_enable_jit(void) { return winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, true); }
 const char *ubuntu_jit_status(void) { return winios_jit_status_text(); }
 
-bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed, const char *desktop_media,
+bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed, const char *desktop_media, bool firmware_desktop, bool virtio_storage,
                   char *error, size_t error_size) {
     if (atomic_load(&running) || !ubuntu_jit_available()) return false;
 
@@ -97,7 +107,7 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         void *ram = winios_jit_guest_ram(&ram_bytes);
         HvWinVmConfig configuration = {
             .code_fd = firmware, .vars_fd = vars, .disk0 = disk, .disk1 = seed,
-            .desktop_media = desktop_media,
+            .desktop_media = desktop_media, .firmware_desktop = firmware_desktop, .virtio_storage = virtio_storage,
             .ncpus = 1, .ram_mb = GUEST_RAM_MB,
             .jit_bytes = jit.size, .jit_rx = jit.rx_addr, .jit_rw = jit.rw_addr,
             .prealloc_ram = ram_bytes >= ((uint64_t)GUEST_RAM_MB << 20) ? ram : NULL
@@ -109,9 +119,19 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         board->poll = poll_console;
         configured = true;
     } else {
+        if (hv_winvm_set_firmware_desktop(firmware_desktop) != 0) {
+            strlcpy(error, "Cannot create the virtual USB keyboard and tablet.", error_size);
+            return false;
+        }
+        if (strcmp(active_disk, disk) != 0 && hv_winvm_replace_storage(vars, disk, seed, error, error_size) != 0)
+            return false;
+        hv_winvm_set_virtio_storage(virtio_storage);
         hv_winvm_prepare_restart();
     }
+    strlcpy(active_disk, disk, sizeof active_disk);
 
+    /* Older guest installs still draw to the firmware framebuffer. */
+    hv_winvm_prefer_virtual_display(0);
     atomic_store(&last_exit, 0);
     atomic_store(&running, true);
     hv_winvm_start(1, on_exit);
@@ -120,6 +140,7 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
 
 void ubuntu_set_display_layer(void *layer) { hv_winvm_set_display_layer(layer, 1); }
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return hv_winvm_display_size(width, height) == 0; }
+void ubuntu_prefer_virtual_display(bool prefer) { hv_winvm_prefer_virtual_display(prefer); }
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {
     if (atomic_load(&running)) hv_winvm_key_hid(usage, pressed);
 }
@@ -139,9 +160,10 @@ bool ubuntu_jit_available(void) { return false; }
 bool ubuntu_debugger_attached(void) { return false; }
 bool ubuntu_enable_jit(void) { return false; }
 const char *ubuntu_jit_status(void) { return "Run the ARM64 guest on a physical iPhone or iPad."; }
-bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, const char *m, char *e, size_t n) { return false; }
+bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, const char *m, bool usb, bool virtio, char *e, size_t n) { return false; }
 void ubuntu_set_display_layer(void *layer) {}
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return false; }
+void ubuntu_prefer_virtual_display(bool prefer) {}
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {}
 void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel) {}
 void ubuntu_shutdown(void) {}

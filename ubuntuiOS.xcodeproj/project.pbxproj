@@ -90,6 +90,7 @@
 /* Begin PBXFileReference section */
 		0056B23E2937952B396116BA /* JITService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITService.swift; sourceTree = "<group>"; };
 		0064B604D23551EED5AF682F /* LocalTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTunnel.swift; sourceTree = "<group>"; };
+		0E8027B98A473722097AF785 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		1032AEA76928653AB9BC19E3 /* UbuntuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuModel.swift; sourceTree = "<group>"; };
 		11DD833C2C8E54D01CC3B39A /* TerminalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalScreen.swift; sourceTree = "<group>"; };
 		188A546E26546A612C1E74FC /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
@@ -184,6 +185,14 @@
 			path = Sources;
 			sourceTree = "<group>";
 		};
+		41732190C156CBC822CA07B6 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				0E8027B98A473722097AF785 /* Signing.xcconfig */,
+			);
+			path = ios;
+			sourceTree = "<group>";
+		};
 		446262A4EAEEA3C9DF850FD4 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -226,6 +235,7 @@
 				88FA4920C3506007FD8A746E /* Firmware */,
 				DDD41918EBC6D60CC6A35CAB /* LICENSE */,
 				B9D30AEC6560302F2BE7E1EF /* THIRD_PARTY_NOTICES.md */,
+				41732190C156CBC822CA07B6 /* ios */,
 				61334037C97CD43ACDCF0C00 /* JITHelper */,
 				EAB6BEC8B372B2AD7FF38B39 /* Resources */,
 				B7E2C10A596448C87F458F04 /* Shared */,
@@ -423,6 +433,7 @@
 /* Begin XCBuildConfiguration section */
 		13AB51D296EDE3E561113341 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0E8027B98A473722097AF785 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -485,7 +496,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
 			};
 			name = Debug;
 		};
@@ -536,6 +546,7 @@
 					"$(PROJECT_DIR)/core",
 					"$(PROJECT_DIR)/devices",
 					"$(PROJECT_DIR)/host",
+					"$(PROJECT_DIR)/ios/deps/include",
 				);
 				INFOPLIST_FILE = "ios/App-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -547,7 +558,7 @@
 					"$(PROJECT_DIR)/ios/deps/lib",
 					"$(PROJECT_DIR)/ios/deps/idevice",
 				);
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/ios/deps/idevice";
@@ -571,6 +582,7 @@
 					"$(PROJECT_DIR)/core",
 					"$(PROJECT_DIR)/devices",
 					"$(PROJECT_DIR)/host",
+					"$(PROJECT_DIR)/ios/deps/include",
 				);
 				INFOPLIST_FILE = "ios/App-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -582,7 +594,7 @@
 					"$(PROJECT_DIR)/ios/deps/lib",
 					"$(PROJECT_DIR)/ios/deps/idevice",
 				);
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(UBUNTUIOS_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/ios/deps/idevice";
@@ -593,6 +605,7 @@
 		};
 		C2C468FE8F32194FBD2C84BF /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0E8027B98A473722097AF785 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -648,7 +661,6 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				UBUNTUIOS_BUNDLE_ID = com.kc.ibuhs.ubuntuios;
 			};
 			name = Release;
 		};

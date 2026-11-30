@@ -6,22 +6,20 @@ struct TerminalKeyboardDeck: View {
     let height: CGFloat
     let keyAction: (TerminalKey, TerminalModifiers) -> Void
     let useSystemKeyboard: () -> Void
-    let hideKeyboard: () -> Void
     @State private var functionRow = false
 
     init(height: CGFloat, send: @escaping (String) -> Void,
-         useSystemKeyboard: @escaping () -> Void, hideKeyboard: @escaping () -> Void) {
+         useSystemKeyboard: @escaping () -> Void) {
         self.init(height: height, keyAction: { key, modifiers in
             if let text = key.text(for: modifiers) { send(text) }
-        }, useSystemKeyboard: useSystemKeyboard, hideKeyboard: hideKeyboard)
+        }, useSystemKeyboard: useSystemKeyboard)
     }
 
     init(height: CGFloat, keyAction: @escaping (TerminalKey, TerminalModifiers) -> Void,
-         useSystemKeyboard: @escaping () -> Void, hideKeyboard: @escaping () -> Void) {
+         useSystemKeyboard: @escaping () -> Void) {
         self.height = height
         self.keyAction = keyAction
         self.useSystemKeyboard = useSystemKeyboard
-        self.hideKeyboard = hideKeyboard
     }
 
     var body: some View {
@@ -35,8 +33,7 @@ struct TerminalKeyboardDeck: View {
                 Button("iOS Keyboard", systemImage: "keyboard", action: useSystemKeyboard)
                     .labelStyle(.iconOnly)
             } hide: {
-                Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down", action: hideKeyboard)
-                    .labelStyle(.iconOnly)
+                EmptyView()
             }
             TerminalKeyboardGrid(functionRow: functionRow, keyAction: keyAction)
                 .frame(height: max(0, height - 58))

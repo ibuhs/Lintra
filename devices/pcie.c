@@ -312,7 +312,9 @@ static void pio_write(void *opaque, uint64_t off, uint64_t v, unsigned size) {
 
 int hv_pcie_attach(HvPcie *p, HvPciDev *d) {
     for (int s = 0; s < HV_PCI_SLOTS; s++) {
-        if (p->dev[s]) continue;
+        uint32_t slot = UINT32_C(1) << s;
+        if (p->reserved_slots & slot) continue;
+        p->reserved_slots |= slot;
         p->dev[s] = d;
         d->bus = p;
         d->slot = s;

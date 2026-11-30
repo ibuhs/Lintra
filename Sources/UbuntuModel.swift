@@ -5,12 +5,23 @@ import UIKit
 
 struct DesktopSetupAttempt: Equatable {
     let id: UUID
-    let environment: DesktopEnvironment
+    let option: DesktopSetupOption
+}
+
+struct GuestAccountRename {
+    let id = UUID()
+    let old: String
+    let new: String
+    var submitted = false
 }
 
 @MainActor @Observable
 final class UbuntuModel {
-    private(set) var installed = GuestDisk.isInstalled
+    private(set) var installedReleases = Set(GuestRelease.allCases.filter { GuestDisk(release: $0).isInstalled })
+    private var usernames = Dictionary(uniqueKeysWithValues: GuestRelease.allCases.compactMap { release in
+        GuestDisk(release: release).savedUsername.map { (release, $0) }
+    })
+    private(set) var activeRelease: GuestRelease?
     private(set) var hasPairing = FileManager.default.fileExists(atPath: GuestDisk.pairing.path)
     private(set) var jitReady = false
     private(set) var running = false
@@ -18,13 +29,23 @@ final class UbuntuModel {
     private(set) var console = ""
     private(set) var desktopBoot = false
     private(set) var desktopReady = false
-    private(set) var desktopConfigured = UserDefaults.standard.bool(forKey: "DesktopConfigured")
+    private var configuredDesktops = Set(GuestRelease.allCases.filter {
+        UserDefaults.standard.bool(forKey: $0.desktopPreference)
+    })
+    private var resizableDesktops = Set(GuestRelease.allCases.filter {
+        $0.isUbuntu && UserDefaults.standard.bool(forKey: $0.displayResizePreference)
+    })
+    private var requestedDisplayMode: GuestDisplayMode?
     private(set) var desktopSetupAttempt: DesktopSetupAttempt?
+    private(set) var accountRename: GuestAccountRename?
     var error: String?
     private var diskTask: Task<Void, Never>?
     private var jitTask: Task<Void, Never>?
     private var terminal = ConsoleBuffer()
+    private var bootUsername: String?
+    private var submittedBootUsername = false
     private var observing = false
+    private var virtualDisplayActive = false
     private var triedSavedPairing = false
 
     #if !targetEnvironment(simulator)
@@ -40,12 +61,86 @@ final class UbuntuModel {
         return diskTask != nil || jitTask != nil || LocalDevicePairing.shared.isRunning
         #endif
     }
-    var canStart: Bool { installed && jitReady && !running && !busy }
+    func canStart(_ release: GuestRelease) -> Bool {
+        installedReleases.contains(release) && jitReady && !running && !busy
+    }
+    var desktopConfigured: Bool { activeRelease.map { configuredDesktops.contains($0) } ?? false }
+    var displayResizingConfigured: Bool { activeRelease.map { resizableDesktops.contains($0) } ?? false }
     var installing: Bool { diskTask != nil }
+    var needsDisplayModesUpdate: Bool { activeRelease?.isUbuntu == true && desktopConfigured && !virtualDisplayActive }
+    var showsUbuntuDesktopOptions: Bool { activeRelease?.isUbuntu == true }
     var canRunDesktopSetup: Bool {
-        guard running, desktopBoot, desktopSetupAttempt == nil,
+        running && desktopBoot && desktopSetupAttempt == nil && consoleAtShell
+    }
+    private var consoleAtShell: Bool {
+        guard
               let line = console.split(separator: "\n", omittingEmptySubsequences: false).last else { return false }
-        return line.hasSuffix("$ ") || line.hasSuffix("# ")
+        return line.hasSuffix("$ ") || line.hasSuffix("# ") || line.hasSuffix("% ")
+    }
+    var canSubmitAccountRename: Bool { running && accountRename?.submitted == false && consoleAtShell }
+    var canChangeGuestPassword: Bool {
+        running && consoleAtShell && desktopSetupAttempt == nil && accountRename == nil
+    }
+    var waitingForLoginPassword: Bool {
+        submittedBootUsername && consoleAtPasswordPrompt
+    }
+    private var consoleAtPasswordPrompt: Bool {
+        console.split(separator: "\n", omittingEmptySubsequences: false).last?
+            .trimmingCharacters(in: .whitespaces).lowercased() == "password:"
+    }
+
+    func username(for release: GuestRelease) -> String? { usernames[release] }
+
+    func saveUsername(_ username: String?, for release: GuestRelease) {
+        guard installedReleases.contains(release) else { return }
+        do {
+            try GuestDisk(release: release).saveUsername(username)
+            usernames[release] = username
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func canRenameAccount(for release: GuestRelease) -> Bool {
+        guard !release.usesFirstBootWizard else { return false }
+        return accountRename == nil && (canStart(release) || (running && activeRelease == release && desktopSetupAttempt == nil))
+    }
+
+    func requestAccountRename(from old: String, to new: String, for release: GuestRelease) -> Bool {
+        guard canRenameAccount(for: release), GuestUsername.isValid(old), old != "root",
+              GuestUsername.canCreate(new), new != old else { return false }
+        if !running {
+            let rootLogin = release == .freebsd && FileManager.default.fileExists(atPath: GuestDisk(release: release).seed.path)
+            start(release, loginOverride: rootLogin ? "root" : old)
+        }
+        guard running, activeRelease == release else { return false }
+        accountRename = GuestAccountRename(old: old, new: new)
+        return true
+    }
+
+    func submitAccountRename() {
+        guard canSubmitAccountRename, let activeRelease, var request = accountRename else { return }
+        let command = GuestDisk.usernameRenameCommand(for: activeRelease, old: request.old, new: request.new, id: request.id)
+        guard !command.isEmpty, writeConsole(command + "\r") else { return }
+        request.submitted = true
+        accountRename = request
+    }
+
+    func cancelAccountRename() {
+        if accountRename?.submitted == false { accountRename = nil }
+    }
+
+    private func observeAccountRename() {
+        guard let request = accountRename, request.submitted, let activeRelease else { return }
+        let recent = console.suffix(4096)
+        guard let marker = recent.range(of: "\nUBUNTUIOS_RENAME_\(request.id.uuidString)="),
+              let end = recent[marker.upperBound...].firstIndex(of: "\n") else { return }
+        accountRename = nil
+        if recent[marker.upperBound..<end] == "0" {
+            saveUsername(request.new, for: activeRelease)
+        } else {
+            error = "The guest account could not be renamed. Check the console and try again."
+        }
     }
 
     private static let trapGuard: Void = ubuntu_install_jit_guard()
@@ -59,35 +154,51 @@ final class UbuntuModel {
         while !Task.isCancelled {
             jitReady = ubuntu_jit_available()
             if let data = readConsole(), !data.isEmpty {
+                let wasWaitingForLoginPassword = waitingForLoginPassword
                 let result = terminal.append(data)
                 console = result.text
+                if wasWaitingForLoginPassword && !consoleAtPasswordPrompt { submittedBootUsername = false }
                 if desktopBoot { observeDesktopStatus() }
+                if accountRename?.submitted == true { observeAccountRename() }
                 if result.needsCursorReply {
-                    send("\u{1B}[1;\(result.column)R")
+                    writeConsole("\u{1B}[1;\(result.column)R")
+                }
+                if let username = bootUsername,
+                   let line = console.split(separator: "\n", omittingEmptySubsequences: false).last,
+                   GuestUsername.isLoginPrompt(line), writeConsole(username + "\r") {
+                    bootUsername = nil
+                    submittedBootUsername = true
                 }
             }
             let live = ubuntu_is_running()
             if running && !live {
                 desktopSetupAttempt = nil
+                accountRename = nil
+                bootUsername = nil
+                submittedBootUsername = false
                 let reason = ubuntu_exit_reason()
-                if reason != 0 { error = "Ubuntu stopped unexpectedly. VM exit code \(reason)." }
+                if reason != 0 { error = "\(activeRelease?.name ?? "The guest") stopped unexpectedly. VM exit code \(reason)." }
             }
             running = live
             try? await Task.sleep(for: .milliseconds(120))
         }
     }
 
-    func install(password: String) {
-        guard !installed, !busy else { return }
-        activity = "Downloading Ubuntu from Canonical…"
+    func install(_ release: GuestRelease, username: String, password: String) {
+        guard !installedReleases.contains(release), !busy, !running else { return }
+        let disk = GuestDisk(release: release)
+        activity = "Downloading \(release.title)…"
         diskTask = Task {
             defer { diskTask = nil; activity = nil }
             do {
-                try await GuestDisk.install(password: password) { status in
+                try await disk.install(username: username, password: password) { status in
                     self.activity = status
                 }
-                installed = GuestDisk.isInstalled
-                if installed { setDesktopConfigured(false) }
+                if disk.isInstalled {
+                    installedReleases.insert(release)
+                    usernames[release] = disk.savedUsername
+                    setDesktopConfigured(false, for: release)
+                }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
@@ -100,22 +211,26 @@ final class UbuntuModel {
         if diskTask != nil { activity = "Cancelling…" }
     }
 
-    func importDisk(_ url: URL) {
-        guard !installed, !busy else { return }
-        activity = "Importing the Ubuntu disk…"
+    func importDisk(_ url: URL, for release: GuestRelease) {
+        guard !installedReleases.contains(release), !busy, !running else { return }
+        let disk = GuestDisk(release: release)
+        activity = "Importing the \(release.title) disk…"
         diskTask = Task {
             defer { diskTask = nil; activity = nil }
             do {
                 let copy = Task.detached(priority: .userInitiated) {
-                    try GuestDisk.importDisk(url)
+                    try disk.importDisk(url)
                 }
                 try await withTaskCancellationHandler {
                     try await copy.value
                 } onCancel: {
                     copy.cancel()
                 }
-                installed = GuestDisk.isInstalled
-                if installed { setDesktopConfigured(false) }
+                if disk.isInstalled {
+                    installedReleases.insert(release)
+                    usernames[release] = disk.savedUsername
+                    setDesktopConfigured(false, for: release)
+                }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
@@ -171,7 +286,7 @@ final class UbuntuModel {
         error = String(cString: ubuntu_jit_status())
         #else
         guard !hasXcodeDebugger else {
-            error = "To enable JIT, turn off Debug executable in the Xcode Run scheme and launch Ubuntu iOS again."
+            error = "To enable JIT, turn off Debug executable in the Xcode Run scheme and launch Lintra again."
             return
         }
         if #available(iOS 27.0, *), !hasPairing, !ubuntu_debugger_attached() {
@@ -233,9 +348,9 @@ final class UbuntuModel {
         #endif
     }
 
-    func start(desktop: Bool = false) {
-        guard canStart, let firmware = Bundle.main.url(forResource: "code", withExtension: "fd", subdirectory: "Firmware") else {
-            if canStart { error = "The UEFI firmware is missing from this build." }
+    func start(_ release: GuestRelease, desktop: Bool = false, loginOverride: String? = nil) {
+        guard canStart(release), let firmware = Bundle.main.url(forResource: "code", withExtension: "fd", subdirectory: "Firmware") else {
+            if canStart(release) { error = "The UEFI firmware is missing from this build." }
             return
         }
         do {
@@ -244,60 +359,94 @@ final class UbuntuModel {
             self.error = error.localizedDescription
             return
         }
-        let seed = FileManager.default.fileExists(atPath: GuestDisk.seed.path) ? GuestDisk.seed.path : nil
+        let disk = GuestDisk(release: release)
+        let seed = FileManager.default.fileExists(atPath: disk.seed.path) ? disk.seed.path : nil
         var message = [CChar](repeating: 0, count: 256)
         let success = seed.map {
-            ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, $0, GuestDisk.desktopMedia.path, &message, message.count)
-        } ?? ubuntu_start(firmware.path, GuestDisk.vars.path, GuestDisk.disk.path, nil, GuestDisk.desktopMedia.path, &message, message.count)
+            ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, $0, GuestDisk.desktopMedia.path, release == .freebsd, release == .armbian, &message, message.count)
+        } ?? ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, nil, GuestDisk.desktopMedia.path, release == .freebsd, release == .armbian, &message, message.count)
         if success {
+            activeRelease = release
+            if release.usesFirstBootWizard { ubuntu_prefer_virtual_display(true) }
             terminal = ConsoleBuffer()
             console = ""
+            let freeBSDSetup = desktop && release == .freebsd && seed != nil && !configuredDesktops.contains(release)
+            bootUsername = loginOverride ?? (freeBSDSetup ? "root" : usernames[release])
+            submittedBootUsername = false
             desktopBoot = desktop
+            virtualDisplayActive = false
             desktopReady = false
             desktopSetupAttempt = nil
+            requestedDisplayMode = nil
             running = true
         } else {
-            error = message[0] == 0 ? "Ubuntu could not start. Check JIT and try again." : String(cString: message)
+            error = message[0] == 0 ? "\(release.name) could not start. Check JIT and try again." : String(cString: message)
         }
     }
 
-    func runDesktopSetup(_ environment: DesktopEnvironment) {
-        guard canRunDesktopSetup else { return }
+    func runDesktopSetup(_ option: DesktopSetupOption) {
+        guard canRunDesktopSetup, let activeRelease else { return }
         error = nil
-        let attempt = DesktopSetupAttempt(id: UUID(), environment: environment)
-        let command = GuestDisk.desktopSetupCommand(for: environment)
-            + " ; result=$?; printf '\\nUBUNTUIOS_SETUP_\(attempt.id.uuidString)=%d\\n' \"$result\"\r"
+        let attempt = DesktopSetupAttempt(id: UUID(), option: option)
+        let command = GuestDisk.desktopSetupCommand(for: option, release: activeRelease, completionID: attempt.id) + "\r"
         let bytes = Array(command.utf8)
         if bytes.withUnsafeBufferPointer({ ubuntu_write_console($0.baseAddress, $0.count) }) {
             desktopSetupAttempt = attempt
         } else {
-            error = "The Ubuntu console is busy. Try running setup again."
+            error = "The guest console is busy. Try running setup again."
         }
     }
 
     private func observeDesktopStatus() {
         let recent = console.suffix(4096)
+        if let activeRelease, !resizableDesktops.contains(activeRelease),
+           recent.contains("\nUbuntu iOS automatic display resizing is available.\n") {
+            resizableDesktops.insert(activeRelease)
+            UserDefaults.standard.set(true, forKey: activeRelease.displayResizePreference)
+        }
+        if !virtualDisplayActive,
+           recent.contains("\nUbuntu iOS virtual display is active.\n") || recent.contains("\nLintra virtual display is active.\n") {
+            ubuntu_prefer_virtual_display(true)
+            virtualDisplayActive = true
+        }
         if let attempt = desktopSetupAttempt {
             let marker = "\nUBUNTUIOS_SETUP_\(attempt.id.uuidString)="
             if let range = recent.range(of: marker),
                let end = recent[range.upperBound...].firstIndex(of: "\n") {
-                desktopSetupAttempt = nil
-                if recent[range.upperBound..<end] == "0" {
+                let status = recent[range.upperBound..<end]
+                if status == "0" {
                     desktopReady = true
-                    setDesktopConfigured(true)
+                    if let activeRelease { setDesktopConfigured(true, for: activeRelease) }
                 } else {
                     error = "Desktop setup stopped. Check the console and try again."
                 }
+                desktopSetupAttempt = nil
             }
-        } else if !desktopReady, recent.contains("\nUbuntu iOS desktop is ready.\n") {
+        } else if !desktopReady, desktopSetupAttempt == nil,
+                  recent.contains("\nUbuntu iOS desktop is ready.\n") || recent.contains("\nLintra desktop is ready.\n") {
             desktopReady = true
-            setDesktopConfigured(true)
+            if let activeRelease { setDesktopConfigured(true, for: activeRelease) }
         }
     }
 
-    private func setDesktopConfigured(_ configured: Bool) {
-        desktopConfigured = configured
-        UserDefaults.standard.set(configured, forKey: "DesktopConfigured")
+    private func setDesktopConfigured(_ configured: Bool, for release: GuestRelease) {
+        if configured { configuredDesktops.insert(release) }
+        else {
+            configuredDesktops.remove(release)
+            resizableDesktops.remove(release)
+            UserDefaults.standard.removeObject(forKey: release.displayResizePreference)
+        }
+        UserDefaults.standard.set(configured, forKey: release.desktopPreference)
+    }
+
+    func requestAutomaticDisplayMode(_ mode: GuestDisplayMode?) {
+        guard running, desktopBoot, desktopReady, requestedDisplayMode != mode else { return }
+        do {
+            try GuestDisk.writeDisplayMode(mode)
+            requestedDisplayMode = mode
+        } catch {
+            self.error = "Could not send the display size to the guest."
+        }
     }
 
     func shutdown() { ubuntu_shutdown() }
@@ -309,11 +458,20 @@ final class UbuntuModel {
     }
 
     func send(_ text: String) {
+        guard !text.isEmpty, running else { return }
+        bootUsername = nil
+        writeConsole(text)
+    }
+
+    @discardableResult
+    private func writeConsole(_ text: String) -> Bool {
         let data = Array(text.utf8)
-        guard !data.isEmpty, running else { return }
+        guard !data.isEmpty, running else { return false }
         if !data.withUnsafeBufferPointer({ ubuntu_write_console($0.baseAddress, $0.count) }) {
-            error = "The Ubuntu console is busy. Try sending the input again."
+            error = "The guest console is busy. Try sending the input again."
+            return false
         }
+        return true
     }
 
     private func readConsole() -> [UInt8]? {
@@ -333,11 +491,29 @@ private struct ConsoleBuffer {
     private var current = [UInt8]()
     private var column = 0
     private var escape: [UInt8]?
+    private var readingOSC = false
+    private var oscEscape = false
 
     mutating func append(_ bytes: [UInt8]) -> (text: String, needsCursorReply: Bool, column: Int) {
         var cursorReply = false
         for byte in bytes {
+            if readingOSC {
+                let terminated = byte == 0x07 || (oscEscape && byte == 0x5c)
+                if terminated || byte == 0x0a || byte == 0x0d {
+                    readingOSC = false
+                    oscEscape = false
+                    if terminated { continue }
+                } else {
+                    oscEscape = byte == 0x1b
+                    continue
+                }
+            }
             if escape != nil {
+                if escape?.isEmpty == true && byte == 0x5d {
+                    readingOSC = true
+                    escape = nil
+                    continue
+                }
                 escape?.append(byte)
                 guard let sequence = escape else { continue }
                 if sequence.count == 1 && byte == 0x5b { continue }

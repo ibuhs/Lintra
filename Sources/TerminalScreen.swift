@@ -6,15 +6,29 @@ struct TerminalScreen: View {
     let model: UbuntuModel
     var openDesktop: (() -> Void)? = nil
     var showsDesktopSetup = false
+    var setupOption: DesktopSetupOption?
+
+    private var accountRename: AccountRenameControls? {
+        model.accountRename.map { request in
+            AccountRenameControls(request: request, canSubmit: model.canSubmitAccountRename,
+                                  usesRootShell: model.activeRelease == .arch,
+                                  submit: model.submitAccountRename, cancel: model.cancelAccountRename)
+        }
+    }
 
     var body: some View {
         TerminalSessionView(
             text: model.console, running: model.running, send: model.send,
             shutdown: model.shutdown, forceStop: model.forceStop,
+            waitingForLoginPassword: model.waitingForLoginPassword,
+            accountRename: accountRename,
+            canChangeGuestPassword: model.canChangeGuestPassword,
             desktopSetup: model.running && model.desktopBoot && (showsDesktopSetup || !model.desktopReady)
-                ? DesktopSetupControls(canInstall: model.canRunDesktopSetup,
-                                       installing: model.desktopSetupAttempt?.environment,
-                                       install: model.runDesktopSetup)
+                ? DesktopSetupControls(canRun: model.canRunDesktopSetup,
+                                       configured: model.desktopConfigured, release: model.activeRelease ?? .noble,
+                                       setupOption: setupOption,
+                                       runningOption: model.desktopSetupAttempt?.option,
+                                       run: model.runDesktopSetup)
                 : nil,
             openDesktop: openDesktop
         )
@@ -22,10 +36,36 @@ struct TerminalScreen: View {
     }
 }
 
+struct AccountRenameControls {
+    let request: GuestAccountRename
+    let canSubmit: Bool
+    let usesRootShell: Bool
+    let submit: () -> Void
+    let cancel: () -> Void
+}
+
 struct DesktopSetupControls {
-    let canInstall: Bool
-    let installing: DesktopEnvironment?
-    let install: (DesktopEnvironment) -> Void
+    let canRun: Bool
+    let configured: Bool
+    let release: GuestRelease
+    let setupOption: DesktopSetupOption?
+    let runningOption: DesktopSetupOption?
+    let run: (DesktopSetupOption) -> Void
+
+    var options: [DesktopSetupOption] {
+        if let setupOption { return [setupOption] }
+        guard configured, release.isUbuntu else { return release.desktopOptions }
+        return release == .resolute ? [.gnome, .display, .store] : DesktopSetupOption.allCases
+    }
+
+    func title(for option: DesktopSetupOption) -> String {
+        option == .gnome && !release.isUbuntu ? "GNOME" : option.title
+    }
+
+    var progressTitle: String? {
+        guard let runningOption else { return nil }
+        return runningOption == .gnome && !release.isUbuntu ? "Installing GNOME…" : runningOption.progressTitle
+    }
 }
 
 struct TerminalSessionView: View {
@@ -34,10 +74,14 @@ struct TerminalSessionView: View {
     let send: (String) -> Void
     let shutdown: () -> Void
     let forceStop: () -> Void
+    var waitingForLoginPassword = false
+    var accountRename: AccountRenameControls? = nil
+    var canChangeGuestPassword = false
     var desktopSetup: DesktopSetupControls? = nil
     var openDesktop: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("ShowSessionStats") private var showSessionStats = false
     @State private var halfOpen = false
     @State private var keyboardOverride: InputMode?
     @State private var controlsExpanded = true
@@ -57,13 +101,16 @@ struct TerminalSessionView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .confirmationDialog("Force stop Ubuntu?", isPresented: $confirmForceStop, titleVisibility: .visible) {
+        .confirmationDialog("Force stop the guest?", isPresented: $confirmForceStop, titleVisibility: .visible) {
             Button("Force Stop", role: .destructive, action: forceStop)
         } message: {
-            Text("Ubuntu may lose unsaved work.")
+            Text("The guest may lose unsaved work.")
         }
         .onChange(of: running) { _, active in
             if !active { keyboardOverride = nil }
+        }
+        .onChange(of: waitingForLoginPassword, initial: true) { _, waiting in
+            if waiting && keyboardOverride == nil { keyboardOverride = .deck }
         }
     }
 
@@ -78,8 +125,10 @@ struct TerminalSessionView: View {
         let consoleHeight = overlaysConsole ? size.height : max(1, size.height - dockHeight)
         let controlsClearance = dockHeight == 0 ? max(safe.bottom, 12) : 8
         let controlsBottom = dockHeight + controlsClearance
-        let textBottom = controlsClearance + 52 + (overlaysConsole ? dockHeight : 0)
-        let textTop = max(safe.top, 16) + (desktopSetup == nil ? 0 : 62)
+        let textBottom = controlsClearance + 52 + (showSessionStats && running ? 30 : 0) + (overlaysConsole ? dockHeight : 0)
+        let bannerHeight = accountRename.map { $0.request.submitted ? 72.0 : 126.0 }
+            ?? (desktopSetup == nil ? 0 : 62)
+        let textTop = max(safe.top, 16) + bannerHeight
 
         return ZStack(alignment: .bottomTrailing) {
             ConsoleView(
@@ -100,18 +149,17 @@ struct TerminalSessionView: View {
             .frame(width: size.width, height: consoleHeight)
             .frame(maxHeight: .infinity, alignment: .top)
 
-            if let desktopSetup {
-                desktopSetupBanner(desktopSetup)
-                    .padding(.top, max(safe.top, 10))
-                    .padding(.horizontal, max(12, safe.leading, safe.trailing))
-                    .frame(maxHeight: .infinity, alignment: .top)
+            Group {
+                if let accountRename { accountRenameBanner(accountRename) }
+                else if let desktopSetup { desktopSetupBanner(desktopSetup) }
             }
+            .padding(.top, max(safe.top, 10))
+            .padding(.horizontal, max(12, safe.leading, safe.trailing))
+            .frame(maxHeight: .infinity, alignment: .top)
 
             if mode == .deck {
                 TerminalKeyboardDeck(height: heights.keys, send: typeInConsole) {
                     keyboardOverride = .system
-                } hideKeyboard: {
-                    keyboardOverride = .hidden
                 }
                 .padding(.leading, safe.leading)
                 .padding(.trailing, safe.trailing)
@@ -139,9 +187,12 @@ struct TerminalSessionView: View {
                 .background(Color(white: 0.11))
             }
 
-            floatingControls(mode: mode)
-                .padding(.trailing, max(safe.trailing, 12) + 4)
-                .padding(.bottom, controlsBottom)
+            VStack(alignment: .trailing, spacing: 4) {
+                if showSessionStats && running { SessionStatsBadge() }
+                floatingControls(mode: mode)
+            }
+            .padding(.trailing, max(safe.trailing, 12) + 4)
+            .padding(.bottom, controlsBottom)
         }
     }
 
@@ -150,29 +201,64 @@ struct TerminalSessionView: View {
         send(input)
     }
 
+    private func accountRenameBanner(_ rename: AccountRenameControls) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rename \(rename.request.old) to \(rename.request.new)")
+                .font(.subheadline.weight(.semibold))
+            Text(rename.request.submitted
+                 ? rename.usesRootShell
+                    ? "Save your work and sign out of the account being renamed. If you opened a root shell with su -, exit both shells."
+                    : "Follow the console prompts. Save your work and sign out when asked."
+                 : rename.usesRootShell
+                    ? "Sign in as root, or sign in and run su - with your root password. Your account password and home folder carry over."
+                    : "Sign in with an administrator account. Your password and home folder carry over.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !rename.request.submitted {
+                HStack {
+                    Button("Cancel", action: rename.cancel).buttonStyle(.glass)
+                    Button("Rename Account", action: rename.submit)
+                        .buttonStyle(.glassProminent)
+                        .disabled(!rename.canSubmit)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 430)
+        .glassEffect(.regular.tint(.black.opacity(0.65)), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private func desktopSetupBanner(_ setup: DesktopSetupControls) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(setup.installing.map { "Installing \($0.title)…" } ?? "Desktop setup")
+                Text(setup.progressTitle ?? "Desktop setup")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                if setup.installing == nil {
-                    Text(setup.canInstall ? "Choose a desktop environment." : "Sign in to Ubuntu to continue.")
+                if setup.runningOption == nil && !setup.canRun {
+                    Text("Sign in to the guest to continue.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
-            if setup.installing != nil {
+            if setup.runningOption != nil {
                 ProgressView()
+            } else if let option = setup.setupOption {
+                Button(setup.title(for: option)) { setup.run(option) }
+                    .buttonStyle(.glassProminent)
+                    .disabled(!setup.canRun)
+            } else if let option = setup.options.first, setup.options.count == 1 {
+                Button("Install \(setup.title(for: option))") { setup.run(option) }
+                    .buttonStyle(.glassProminent)
+                    .disabled(!setup.canRun)
             } else {
-                Menu("Install Desktop") {
-                    ForEach(DesktopEnvironment.allCases, id: \.self) { environment in
-                        Button(environment.title) { setup.install(environment) }
+                Menu(setup.configured ? "Configure Desktop" : "Install Desktop") {
+                    ForEach(setup.options, id: \.self) { option in
+                        Button(setup.title(for: option)) { setup.run(option) }
                     }
                 }
                     .buttonStyle(.glassProminent)
-                    .disabled(!setup.canInstall)
+                    .disabled(!setup.canRun)
             }
         }
         .padding(.horizontal, 12)
@@ -194,18 +280,30 @@ struct TerminalSessionView: View {
                 }
 
                 Menu {
+                    Toggle("Show RAM and Thermal Status", isOn: $showSessionStats)
                     if running {
                         Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                         Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { keyboardOverride = .hidden }
                         Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
+                        if waitingForLoginPassword {
+                            Button("Use Different Username", systemImage: "person.crop.circle") {
+                                // Clear any password input, then send EOF to return to the login prompt.
+                                typeInConsole("\u{15}\u{04}")
+                            }
+                        }
+                        Button("Change Guest Password", systemImage: "lock.rotation") {
+                            if mode == .hidden { keyboardOverride = .deck }
+                            typeInConsole("passwd\r")
+                        }
+                        .disabled(!canChangeGuestPassword)
                         if let openDesktop {
                             Button("Open Desktop", systemImage: "desktopcomputer", action: openDesktop)
                         }
-                        if desktopSetup != nil {
+                        if let desktopSetup {
                             Menu("Enter Setup Command", systemImage: "text.cursor") {
-                                ForEach(DesktopEnvironment.allCases, id: \.self) { environment in
-                                    Button(environment.title) {
-                                        typeInConsole(GuestDisk.desktopSetupCommand(for: environment))
+                                ForEach(desktopSetup.options, id: \.self) { option in
+                                    Button(desktopSetup.title(for: option)) {
+                                        typeInConsole(GuestDisk.desktopSetupCommand(for: option, release: desktopSetup.release))
                                     }
                                 }
                             }
@@ -215,19 +313,19 @@ struct TerminalSessionView: View {
                     Button("Hide Controls", systemImage: "rectangle.dashed") { controlsExpanded = false }
                     if running {
                         Divider()
-                        Button("Shut Down Ubuntu", systemImage: "power", action: shutdown)
+                        Button("Shut Down Guest", systemImage: "power", action: shutdown)
                         Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
                     }
-                    Button("Back to Ubuntu iOS", systemImage: "chevron.backward") { dismiss() }
+                    Button("Back to Lintra", systemImage: "chevron.backward") { dismiss() }
                 } label: {
                     controlIcon("ellipsis")
                 }
                 .menuStyle(.borderlessButton)
-                .accessibilityLabel("Ubuntu Options")
+                .accessibilityLabel("Guest Options")
                 .accessibilityIdentifier("terminal.session.options")
             } else {
                 Button { controlsExpanded = true } label: { controlIcon("ellipsis") }
-                    .accessibilityLabel("Show Ubuntu Controls")
+                    .accessibilityLabel("Show Guest Controls")
             }
         }
         .buttonStyle(.plain)

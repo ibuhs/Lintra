@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "winvm.h"
+#include "virtio_blk.h"
+#include "virtio_gpu.h"
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <TargetConditionals.h>
@@ -26,12 +28,18 @@ static pthread_t sec_threads[HV_MAX_CPUS];
 static int ncpus = 1;
 static HvWinVirt board;
 static HvDisk disk0 = {.fd = -1};
-static HvDisk disk1 = {.fd = -1};
-static HvDisk desktop_media = {.fd = -1};
+static HvDisk firmware_disk = {.fd = -1, .readonly = 1};
+static HvDisk disk1 = {.fd = -1, .readonly = 1};
+static HvXhci *usb_input;
+static HvDisk desktop_media = {.fd = -1, .readonly = 1};
+static HvNvme *desktop_nvme;
+static HvVirtioBlk *virtio_disks[3];
+static int virtio_storage;
 static int net_on;
 static int share_on;
 static _Atomic int stop_requested;
 
+static os_unfair_lock storage_lock = OS_UNFAIR_LOCK_INIT;
 static os_unfair_lock display_lock = OS_UNFAIR_LOCK_INIT;
 static CFTypeRef display_layer;
 static int display_layer_set;
@@ -58,6 +66,13 @@ const char *hv_winvm_reason_name(int r) {
 
 static void board_poll(void) {
     if (net_on) hv_net_poll();
+    if (virtio_storage) {
+        for (size_t i = 0; i < 3; i++) hv_virtio_blk_poll(virtio_disks[i]);
+        /* EDK2 uses NVMe, while the Armbian kernel probes the modern VirtIO disk. */
+        if (board.nvme0 && virtio_disks[0] && (virtio_disks[0]->vio.status & 4)) {
+            board.pcie->dev[board.nvme0->pci.slot] = NULL;
+        }
+    }
 }
 
 static int fail(char *err, size_t n, const char *msg) {
@@ -131,10 +146,16 @@ int hv_winvm_display_size(uint32_t *w, uint32_t *h) {
     if (!fb) return -1;
     const uint8_t *px = NULL;
     uint32_t fw = 0, fh = 0, st = 0;
-    if (hv_fb_display_get_frame(fb, &px, &fw, &fh, &st) != 0) return -1;
+    if (hv_fb_display_lock_frame(fb, &px, &fw, &fh, &st, NULL) != 0) return -1;
+    hv_fb_display_unlock_frame(fb);
     if (w) *w = fw;
     if (h) *h = fh;
     return 0;
+}
+
+void hv_winvm_prefer_virtual_display(int prefer) {
+    HvFbDisplay *fb = atomic_load_explicit(&display_fb, memory_order_acquire);
+    hv_fb_display_prefer_scanout(fb, prefer);
 }
 
 uint64_t hv_winvm_display_frames(void) {
@@ -145,6 +166,55 @@ uint64_t hv_winvm_display_frames(void) {
 int hv_winvm_save_png(const char *path) {
     HvFbDisplay *fb = atomic_load_explicit(&display_fb, memory_order_acquire);
     return fb ? hv_fb_save_png(fb, path) : -1;
+}
+
+int hv_winvm_set_firmware_desktop(int enabled) {
+    if (enabled && !usb_input) {
+        usb_input = hv_xhci_create(&m, board.pcie);
+        if (!usb_input) return -1;
+    }
+    if (usb_input) {
+        board.pcie->dev[usb_input->pci.slot] = enabled ? &usb_input->pci : NULL;
+    }
+    /* FreeBSD 15.1 stalls in the modern VirtIO GPU probe. Keep its EFI framebuffer. */
+    if (board.gpu) {
+        board.pcie->dev[board.gpu->pci.slot] = enabled ? NULL : &board.gpu->pci;
+    }
+    board.usb = enabled ? usb_input : NULL;
+    return 0;
+}
+
+void hv_winvm_set_virtio_storage(int enabled) {
+    HvDisk *disks[] = {&disk0, &disk1, &desktop_media};
+    HvNvme *nvme[] = {board.nvme0, board.nvme1, desktop_nvme};
+    if (board.nvme0) {
+        firmware_disk = disk0;
+        firmware_disk.readonly = 1;
+        board.nvme0->disk = enabled ? &firmware_disk : &disk0;
+    }
+    for (size_t i = 0; i < 3; i++) {
+        if (nvme[i]) board.pcie->dev[nvme[i]->pci.slot] = !enabled || i == 0 ? &nvme[i]->pci : NULL;
+        if (enabled && !virtio_disks[i] && disks[i]->fd >= 0) {
+            virtio_disks[i] = hv_virtio_blk_create(&m, board.pcie, disks[i], HV_VBLK_PLAIN);
+        }
+        HvVirtioBlk *disk = virtio_disks[i];
+        if (disk) {
+            uint64_t sectors = disks[i]->fd >= 0 ? disks[i]->size / 512 : 0;
+            memcpy(disk->vio.config, &sectors, sizeof sectors);
+            board.pcie->dev[disk->vio.pci.slot] = enabled && sectors ? &disk->vio.pci : NULL;
+        }
+    }
+    virtio_storage = enabled;
+}
+
+static void finish_virtio_requests(void) {
+    if (!virtio_storage) return;
+    for (size_t i = 0; i < 3; i++) {
+        HvVirtioBlk *disk = virtio_disks[i];
+        if (!disk) continue;
+        while (disk->published != disk->submitted) hv_virtio_blk_drain(disk);
+        hv_virtio_reset(&disk->vio);
+    }
 }
 
 int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
@@ -171,8 +241,12 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
             return fail(err, errlen, "Cannot open secondary/installer disk image.");
         d1_ptr = &disk1;
     }
-    if (c->desktop_media && hv_disk_open(&desktop_media, c->desktop_media, 0, 1) != 0)
-        return fail(err, errlen, "Cannot open Ubuntu desktop setup media.");
+    if (c->desktop_media) {
+        if (hv_disk_open(&desktop_media, c->desktop_media, 0, 1) != 0)
+            return fail(err, errlen, "Cannot open the desktop setup disk.");
+        /* Keep the cloud-init controller at the same PCI address when an imported guest has no seed. */
+        d1_ptr = &disk1;
+    }
 
     size_t jit = c->jit_bytes ? c->jit_bytes : ((size_t)768 << 20);
     int r = c->jit_rx ? hv_machine_init_jit(&m, c->jit_rx, c->jit_rw, jit) : hv_machine_init(&m, jit);
@@ -191,10 +265,15 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
         return fail(err, errlen, "Cannot create virtual ARM64 board (insufficient RAM or missing firmware).");
     }
     if (desktop_media.fd >= 0) {
-        hv_nvme_create(&m, board.pcie, &desktop_media, "UBUNTUIOSGUI");
+        desktop_nvme = hv_nvme_create(&m, board.pcie, &desktop_media, "UBUNTUIOSGUI");
         board.keyboard = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_KEYBOARD);
         board.tablet = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_TABLET);
+        board.gpu = hv_virtio_gpu_create(&m, board.pcie, board.fb);
+        if (!board.gpu) return fail(err, errlen, "Cannot create the virtual display.");
     }
+    if (c->firmware_desktop && hv_winvm_set_firmware_desktop(1) != 0)
+        return fail(err, errlen, "Cannot create the virtual USB keyboard and tablet.");
+    if (c->virtio_storage) hv_winvm_set_virtio_storage(1);
     hv_winvirt_reset_cpu(&board);
 
     share_on = 0;
@@ -268,10 +347,43 @@ static void join_secondaries(void) {
 }
 
 void hv_winvm_flush_disks(void) {
+    os_unfair_lock_lock(&storage_lock);
     if (disk0.fd >= 0) hv_disk_sync(&disk0);
+    os_unfair_lock_unlock(&storage_lock);
+}
+
+int hv_winvm_replace_storage(const char *vars, const char *disk, const char *seed, char *err, size_t errlen) {
+    HvDisk next_disk = {.fd = -1};
+    HvDisk next_seed = {.fd = -1, .readonly = 1};
+    if (!board.nvme0 || !board.nvme1 || !disk || hv_disk_open(&next_disk, disk, 0, 0) != 0)
+        return fail(err, errlen, "Cannot open the selected guest disk.");
+    if (seed && hv_disk_open(&next_seed, seed, 0, 1) != 0) {
+        hv_disk_close(&next_disk);
+        return fail(err, errlen, "Cannot open the selected guest setup disk.");
+    }
+
+    os_unfair_lock_lock(&storage_lock);
+    if (hv_disk_sync(&disk0) != 0 || hv_pflash_replace_vars(board.flash1, vars) != 0) {
+        os_unfair_lock_unlock(&storage_lock);
+        hv_disk_close(&next_disk);
+        hv_disk_close(&next_seed);
+        return fail(err, errlen, "Cannot switch guest disks and UEFI settings.");
+    }
+    hv_disk_close(&disk0);
+    hv_disk_close(&disk1);
+    disk0 = next_disk;
+    disk1 = next_seed;
+    os_unfair_lock_unlock(&storage_lock);
+
+    /* Guests reuse one VM allocation. The selected guest starts with clean RAM. */
+    memset(board.ram, 0, (size_t)board.ram_size);
+    return 0;
 }
 
 static void reset_guest(void) {
+    if (virtio_storage && board.nvme0) {
+        board.pcie->dev[board.nvme0->pci.slot] = &board.nvme0->pci;
+    }
     /* Reset GIC, ITS, PCIe, and pflash state for warm reboot */
     if (board.gic) {
         pthread_mutex_lock(&board.gic->mu);
@@ -291,6 +403,7 @@ static void reset_guest(void) {
         pthread_mutex_unlock(&board.gic->mu);
     }
     hv_gicv3_its_reset(board.its);
+    if (board.gpu) hv_virtio_reset(board.gpu);
     hv_pcie_reset(board.pcie);
     if (board.flash1) {
         board.flash1->cmd = 0xff;
@@ -315,11 +428,13 @@ int hv_winvm_run_cpu0(void) {
     prepare_cpu_thread();
     for (;;) {
         int r = hv_run(&cpus[0]);
+        int reboot = cpus[0].halted == 2 && !atomic_load(&stop_requested);
+        if (virtio_storage || reboot) join_secondaries();
+        finish_virtio_requests();
         hv_winvm_flush_disks();
         /* PSCI SYSTEM_RESET sets halted == 2: perform warm reboot without tearing down RAM/JIT! */
-        if (cpus[0].halted == 2 && !atomic_load(&stop_requested)) {
+        if (reboot) {
             fprintf(stderr, "winvm: guest requested PSCI SYSTEM_RESET — rebooting...\n");
-            join_secondaries();
             reset_guest();
             spawn_secondaries();
             continue;

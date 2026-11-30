@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "UbuntuNative.h"
 
+#include <TargetConditionals.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
@@ -23,6 +25,17 @@ static uint64_t read_be64(const uint8_t *p) {
 static bool read_at(int fd, uint64_t size, uint64_t offset, void *data, size_t length) {
     if (offset > size || length > size - offset) return false;
     return pread(fd, data, length, (off_t)offset) == (ssize_t)length;
+}
+
+static bool is_zero_block(const uint8_t *data, size_t length) {
+    static const uint8_t zeros[65536];
+    while (length) {
+        size_t count = length < sizeof zeros ? length : sizeof zeros;
+        if (memcmp(data, zeros, count)) return false;
+        data += count;
+        length -= count;
+    }
+    return true;
 }
 
 static bool inflate_cluster(int fd, uint64_t size, unsigned bits, uint64_t entry,
@@ -104,6 +117,7 @@ static int expand(int input, int output, uint64_t input_size, uint64_t minimum_s
                 }
             }
             size_t length = virtual_size - guest < cluster ? (size_t)(virtual_size - guest) : cluster;
+            if (is_zero_block(data, length)) continue;
             if (pwrite(output, data, length, (off_t)guest) != (ssize_t)length) {
                 error = errno ? errno : EIO;
                 break;
@@ -132,3 +146,74 @@ int ubuntu_expand_image(const char *source, const char *destination, uint64_t mi
     if (error) unlink(destination);
     return error;
 }
+
+#if !TARGET_OS_SIMULATOR
+#include <lzma.h>
+#include <stdio.h>
+
+static int decode_xz(FILE *input, FILE *output, uint64_t minimum_size) {
+    lzma_stream stream = LZMA_STREAM_INIT;
+    if (lzma_stream_decoder(&stream, UINT64_C(128) << 20, LZMA_CONCATENATED) != LZMA_OK) {
+        return ENOMEM;
+    }
+    uint8_t in[65536], out[65536];
+    lzma_action action = LZMA_RUN;
+    int error = 0;
+    while (!error) {
+        if (stream.avail_in == 0 && action == LZMA_RUN) {
+            stream.next_in = in;
+            stream.avail_in = fread(in, 1, sizeof in, input);
+            if (ferror(input)) {
+                error = EIO;
+                break;
+            }
+            if (feof(input)) action = LZMA_FINISH;
+        }
+        stream.next_out = out;
+        stream.avail_out = sizeof out;
+        lzma_ret status = lzma_code(&stream, action);
+        if (status != LZMA_OK && status != LZMA_STREAM_END) {
+            error = status == LZMA_MEM_ERROR || status == LZMA_MEMLIMIT_ERROR ? ENOMEM : EINVAL;
+            break;
+        }
+        if (stream.total_out > MAX_DISK_SIZE) {
+            error = EFBIG;
+            break;
+        }
+        size_t length = sizeof out - stream.avail_out;
+        if (is_zero_block(out, length)) {
+            if (length && fseeko(output, (off_t)length, SEEK_CUR) != 0) error = errno;
+        } else if (fwrite(out, 1, length, output) != length) {
+            error = errno ? errno : EIO;
+        }
+        if (status == LZMA_STREAM_END) break;
+    }
+    uint64_t size = stream.total_out > minimum_size ? stream.total_out : minimum_size;
+    if (!error && (fflush(output) != 0 || ftruncate(fileno(output), (off_t)size) != 0)) {
+        error = errno;
+    }
+    lzma_end(&stream);
+    return error;
+}
+
+int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minimum_size) {
+    if (minimum_size > MAX_DISK_SIZE) return EFBIG;
+    FILE *input = fopen(source, "rb");
+    if (!input) return errno;
+    FILE *output = fopen(destination, "wbx");
+    if (!output) {
+        int error = errno;
+        fclose(input);
+        return error;
+    }
+    int error = decode_xz(input, output, minimum_size);
+    if (fclose(output) == EOF && !error) error = errno;
+    fclose(input);
+    if (error) unlink(destination);
+    return error;
+}
+#else
+int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minimum_size) {
+    return ENOTSUP;
+}
+#endif

@@ -2,9 +2,11 @@ name: ubuntuiOS
 options:
   deploymentTarget:
     iOS: '26.0'
+configFiles:
+  Debug: ios/Signing.xcconfig
+  Release: ios/Signing.xcconfig
 settings:
   base:
-    UBUNTUIOS_BUNDLE_ID: com.kc.ibuhs.ubuntuios
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1,2'
     MARKETING_VERSION: '1.3'
@@ -47,12 +49,12 @@ targets:
     info:
       path: ios/App-Info.plist
       properties:
-        CFBundleDisplayName: Ubuntu iOS
+        CFBundleDisplayName: Lintra
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         CFBundleURLTypes:
-          - CFBundleURLName: Ubuntu iOS Developer Connection
+          - CFBundleURLName: Lintra Developer Connection
             CFBundleURLSchemes: [ubuntuios]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -64,7 +66,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocalNetworkUsageDescription: Ubuntu iOS uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
+        NSLocalNetworkUsageDescription: Lintra uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
         NSBonjourServices: [_remotepairing._tcp, _remotepairing-pairable-host._tcp]
         BGTaskSchedulerPermittedIdentifiers: [$(UBUNTUIOS_BUNDLE_ID).pairing]
         UIBackgroundModes: [processing]
@@ -84,12 +86,13 @@ targets:
           - $(PROJECT_DIR)/core
           - $(PROJECT_DIR)/devices
           - $(PROJECT_DIR)/host
+          - $(PROJECT_DIR)/ios/deps/include
         LIBRARY_SEARCH_PATHS[sdk=iphoneos*]:
           - $(PROJECT_DIR)/build/ios
           - $(PROJECT_DIR)/ios/deps/lib
           - $(PROJECT_DIR)/ios/deps/idevice
         SWIFT_INCLUDE_PATHS[sdk=iphoneos*]: $(PROJECT_DIR)/ios/deps/idevice
-        OTHER_LDFLAGS[sdk=iphoneos*]: '$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -lresolv -liconv -Wl,-hidden-lidevice_ffi'
+        OTHER_LDFLAGS[sdk=iphoneos*]: '$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi'
     dependencies:
       - target: UbuntuiOSJITHelper
         embed: true
@@ -119,7 +122,7 @@ targets:
     info:
       path: ios/JITHelper-Info.plist
       properties:
-        CFBundleDisplayName: Ubuntu iOS JIT Helper
+        CFBundleDisplayName: Lintra JIT Helper
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EXAppExtensionAttributes:

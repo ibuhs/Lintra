@@ -66,6 +66,7 @@ static void on_ramfb_write(void *opaque, const uint8_t *data, uint32_t len) {
 HvFbDisplay *hv_fb_display_create(HvMachine *m, HvFwCfg *fw_cfg) {
     HvFbDisplay *fb = calloc(1, sizeof *fb);
     fb->m = m;
+    fb->prefer_scanout = 1;
     pthread_mutex_init(&fb->mu, NULL);
     if (fw_cfg) {
         hv_fw_cfg_add_writable_file(fw_cfg, "etc/ramfb", 28, on_ramfb_write, fb);
@@ -73,17 +74,75 @@ HvFbDisplay *hv_fb_display_create(HvMachine *m, HvFwCfg *fw_cfg) {
     return fb;
 }
 
-int hv_fb_display_get_frame(HvFbDisplay *fb, const uint8_t **pixels, uint32_t *w, uint32_t *h, uint32_t *stride) {
+int hv_fb_display_lock_frame(HvFbDisplay *fb, const uint8_t **pixels, uint32_t *w, uint32_t *h,
+                            uint32_t *stride, uint64_t *generation) {
     if (!fb) return -1;
     pthread_mutex_lock(&fb->mu);
-    if (!fb->active || !fb->fb_host || !fb->width || !fb->height) {
+    if (fb->scanout_width && (fb->prefer_scanout || !fb->active)) {
+        *pixels = fb->scanout;
+        *w = fb->scanout_width;
+        *h = fb->scanout_height;
+        *stride = fb->scanout_width * 4;
+        if (generation) *generation = fb->scanout_generation;
+    } else if (fb->active && fb->fb_host && fb->width && fb->height) {
+        *pixels = fb->fb_host;
+        *w = fb->width;
+        *h = fb->height;
+        *stride = fb->stride;
+        if (generation) *generation = 0;
+    } else {
         pthread_mutex_unlock(&fb->mu);
         return -1;
     }
-    *pixels = fb->fb_host;
-    *w = fb->width;
-    *h = fb->height;
-    *stride = fb->stride;
+    return 0;
+}
+
+void hv_fb_display_unlock_frame(HvFbDisplay *fb) {
+    pthread_mutex_unlock(&fb->mu);
+}
+
+static void copy_scanout(HvFbDisplay *fb, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                         const uint8_t *pixels, uint32_t stride) {
+    size_t pitch = (size_t)fb->scanout_width * 4;
+    uint8_t *target = fb->scanout + (size_t)y * pitch + (size_t)x * 4;
+    for (uint32_t row = 0; row < h; row++)
+        memcpy(target + row * pitch, pixels + (size_t)row * stride, (size_t)w * 4);
+    ++fb->scanout_generation;
+}
+
+int hv_fb_display_set_scanout(HvFbDisplay *fb, uint32_t w, uint32_t h, const uint8_t *pixels, uint32_t stride) {
+    if (!hv_fb_display_valid_size(w, h) || stride < w * 4) return -1;
+    pthread_mutex_lock(&fb->mu);
+    if (!fb->scanout) fb->scanout = calloc(HV_DISPLAY_MAX_PIXELS, 4);
+    if (!fb->scanout) {
+        pthread_mutex_unlock(&fb->mu);
+        return -1;
+    }
+    fb->scanout_width = w;
+    fb->scanout_height = h;
+    copy_scanout(fb, 0, 0, w, h, pixels, stride);
     pthread_mutex_unlock(&fb->mu);
     return 0;
+}
+
+void hv_fb_display_update_scanout(HvFbDisplay *fb, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                                  const uint8_t *pixels, uint32_t stride) {
+    pthread_mutex_lock(&fb->mu);
+    if (x < fb->scanout_width && y < fb->scanout_height &&
+        w && h && w <= fb->scanout_width - x && h <= fb->scanout_height - y && stride >= w * 4)
+        copy_scanout(fb, x, y, w, h, pixels, stride);
+    pthread_mutex_unlock(&fb->mu);
+}
+
+void hv_fb_display_clear_scanout(HvFbDisplay *fb) {
+    pthread_mutex_lock(&fb->mu);
+    fb->scanout_width = fb->scanout_height = 0;
+    pthread_mutex_unlock(&fb->mu);
+}
+
+void hv_fb_display_prefer_scanout(HvFbDisplay *fb, int prefer) {
+    if (!fb) return;
+    pthread_mutex_lock(&fb->mu);
+    fb->prefer_scanout = prefer;
+    pthread_mutex_unlock(&fb->mu);
 }

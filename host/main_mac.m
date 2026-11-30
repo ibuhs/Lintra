@@ -494,7 +494,9 @@ static void usage(const char *prog) {
             "usage: %s --code <code.fd> --vars <vars.fd> [options]\n"
             "  --disk <img|hvsparse>     Primary NVMe disk image (read/write)\n"
             "  --disk1 <img|dmg>         Secondary/installer NVMe image (read-only)\n"
-            "  --desktop-media <iso>    Ubuntu desktop setup disk and VirtIO input\n"
+            "  --desktop-media <iso>    Guest desktop setup disk and VirtIO input\n"
+            "  --firmware-desktop               Use the EFI display with USB input\n"
+            "  --virtio-storage          Attach guest disks with VirtIO instead of NVMe\n"
             "  --cpus <N>                Number of vCPUs (default: 4)\n"
             "  --ram <MB>                Guest RAM in MB (default: 4096)\n"
             "  --share <dir>             Host folder shared at http://10.0.2.4/\n"
@@ -529,6 +531,8 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--headless")) { headless = 1; continue; }
         if (!strcmp(argv[i], "--no-net"))   { cfg.no_net = 1; continue; }
         if (!strcmp(argv[i], "--sound"))    { cfg.enable_sound = 1; continue; }
+        if (!strcmp(argv[i], "--firmware-desktop")) { cfg.firmware_desktop = 1; continue; }
+        if (!strcmp(argv[i], "--virtio-storage")) { cfg.virtio_storage = 1; continue; }
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) usage(argv[0]);
         if (i + 1 >= argc) usage(argv[0]);
 

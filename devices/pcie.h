@@ -51,6 +51,7 @@ typedef struct HvPcie {
     HvGicIts *its;            /* GICv3 ITS (GITS_TRANSLATER at its_pa + 0x10040), or NULL */
     uint64_t its_translater_pa;
     int line_count[HV_PCI_SLOTS];
+    uint32_t reserved_slots;  /* A device hidden between boots retains its slot. */
     HvPciDev *dev[HV_PCI_SLOTS];
     HvPciDev bridge;
     uint64_t mmio_base, mmio_size;
