@@ -17,6 +17,7 @@
   <a href="#arm64-guests">Guests</a> ·
   <a href="#roadmap">Roadmap</a> ·
   <a href="#build-from-source">Build from source</a> ·
+  <a href="SECURITY.md">Security</a> ·
   <a href="#credits">Credits</a>
 </p>
 
