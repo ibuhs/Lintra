@@ -52,7 +52,7 @@ static void (*exit_cb)(int reason);
 static pthread_t kicker;
 static int kicker_started;
 
-int hv_winvm_share_up(void) { return share_on; }
+int hv_winvm_share_up(void) { return share_on && hv_net_share_up(); }
 HvMachine *hv_winvm_machine(void) { return &m; }
 HvWinVirt *hv_winvm_board(void) { return &board; }
 
@@ -349,7 +349,9 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
 
     share_on = 0;
     if (c->share_dir && *c->share_dir && c->share_sock && *c->share_sock) {
-        if (hv_share_start(c->share_dir, c->share_sock, NULL) == 0) {
+        int result = c->share_page ? hv_share_start_transfer(c->share_dir, c->share_sock, c->share_page)
+                                   : hv_share_start(c->share_dir, c->share_sock, NULL);
+        if (result == 0) {
             hv_net_set_share_socket(c->share_sock);
             share_on = 1;
         }

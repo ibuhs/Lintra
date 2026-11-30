@@ -7,6 +7,7 @@ struct TerminalModifiers: OptionSet, Hashable {
     static let alt = Self(rawValue: 1 << 1)
     static let control = Self(rawValue: 1 << 2)
     static let capsLock = Self(rawValue: 1 << 3)
+    static let superKey = Self(rawValue: 1 << 4)
 
     var xtermParameter: Int { Int(rawValue & 7) + 1 }
 }

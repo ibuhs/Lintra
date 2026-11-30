@@ -16,6 +16,7 @@ typedef struct HvWinVmConfig {
     const char *desktop_media; /* Optional guest desktop bootstrap ISO (read-only to guest) */
     const char *share_dir;    /* Optional host folder shared over WebDAV at http://10.0.2.4/ */
     const char *share_sock;   /* Path for internal WebDAV Unix domain socket */
+    const char *share_page;   /* Optional Lintra transfer page, restricted to files and text */
     int ncpus;
     uint64_t ram_mb;
     size_t jit_bytes;

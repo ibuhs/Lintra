@@ -15,6 +15,7 @@
   <strong><a href="https://discord.gg/Y5zKSrMETU">Join Discord</a></strong> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#arm64-guests">Guests</a> ·
+  <a href="#files-and-clipboard">Files &amp; clipboard</a> ·
   <a href="#roadmap">Roadmap</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -65,6 +66,7 @@ These earlier captures come from iOS Simulator and the macOS VM test runner.
 - **Boot ARM64 guests on the device.** Download a guest image through Lintra or import a prepared disk. Each guest keeps its own files and UEFI settings between boots.
 - **Find and manage VMs.** Search or filter the Cards home screen. Open a guest’s **⋯** menu for account settings and VM deletion.
 - **Switch between console and desktop.** Use the full-screen serial console or start GNOME or Xfce, depending on the guest. Ubuntu Desktop can browse apps through GNOME Software and Flathub after setup.
+- **Move files and text between devices and guests.** Use the shared folder for files, or paste text straight from iOS into a guest with Lintra’s keyboard. [Files and clipboard](#files-and-clipboard)
 - **Work above the hinge.** On a half-open iPhone Duo in portrait, Lintra places the guest display above the fold and the keyboard below it. Desktop mode adds a trackpad.
 - **Zoom and resize the desktop.** Pinch up to 4×, drag to pan while zoomed, or use **Desktop Options → Reset Zoom**. Ubuntu also supports automatic guest resizing with device rotation once configured.
 - **Pair and enable JIT.** Pair from Developer Mode on iOS or iPadOS 27 and later, or import a pairing record for your device.
@@ -123,13 +125,37 @@ In a LineageOS session, open **… → Share Camera** or **… → Share Microph
 
 </details>
 
+## Files and clipboard
+
+### Paste from your iPhone or iPad
+
+1. Copy text or a link on your iPhone or iPad.
+2. In the running VM, focus the field or console prompt where you want the text.
+3. Tap the clipboard icon (**Paste**) in Lintra’s keyboard shortcut row.
+
+Desktop keyboard paste supports single lines. Apps with GTK’s Unicode input shortcut can receive Unicode text. LineageOS keyboard paste supports basic Latin text. The console supports multiline paste when the guest application enables bracketed paste.
+
+In desktop sessions, **Cut** and **Copy** work with the guest’s clipboard. Choose **⋯ → Paste Guest Clipboard** to paste text copied inside that guest. In console sessions, select output and tap **Copy** to put it on your iPhone or iPad clipboard.
+
+### Open the sharing page and exchange files
+
+1. Sign in to the guest’s graphical session. The guest needs a default web browser.
+2. Open **⋯ → Files & Clipboard** and tap `http://10.0.2.4/` to launch the page in the guest’s browser. You can also use **Copy Address** and enter it manually in a browser inside the VM.
+3. To send files to the guest, tap **Add from Files** in Lintra and download the files from the guest page. To send files back, choose them on the guest page and tap **Send Files**.
+
+To view transfers on your device, open **Files**, choose **On My iPhone** or **On My iPad**, then open **Lintra → Shared Files**. All guests use the same folder. Give a new file a different name if a file with that name already exists.
+
+### Exchange text through the sharing page
+
+- **Guest to iPhone or iPad.** Paste text into **Paste guest text here** on the guest page and tap **Send to iOS**. In Lintra, open **Files & Clipboard → Copy Guest Text**.
+- **iPhone or iPad to guest.** In Lintra’s **Files & Clipboard** panel, tap **Paste** next to **Send iOS Text**. On the guest page, tap **Get iOS Text**, then select and copy the result.
+
 ## Roadmap
 
 These are proposed additions as Lintra grows.
 
 | Priority | Feature | What it would add |
 | --- | --- | --- |
-| **Next** | Files and clipboard sharing | Send files between iOS Files and the guest, and copy text between iOS and the guest desktop. |
 | **Next** | Desktop setup recovery | Save installer logs, explain why setup stopped, and retry from the app. |
 | **Next** | Disk checkpoints and backups | Take a checkpoint while a guest is shut down, restore after an upgrade, and export a VM for safekeeping. |
 | **Later** | Multiple VMs per distro | Name and duplicate machines so a clean install and a test VM can live side by side. |

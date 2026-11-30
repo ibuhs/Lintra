@@ -12,6 +12,8 @@ struct DesktopScreen: View {
     let openDisplayUpdate: () -> Void
     let openStoreSetup: () -> Void
     let openResizeSetup: () -> Void
+    var openSharing: (() -> Void)? = nil
+    @Binding var openSharingPage: Bool
     @AppStorage("ShowSessionStats") private var showSessionStats = false
     @AppStorage("FollowDeviceRotation") private var followDeviceRotation = true
     @Environment(\.dismiss) private var dismiss
@@ -118,11 +120,20 @@ struct DesktopScreen: View {
         }
         .onDisappear { media.setAvailable(false) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { media.setAvailable(false) }
+            if phase == .background {
+                desktopCommandTask?.cancel()
+                media.setAvailable(false)
+            }
             if phase == .active { media.setAvailable(model.running && model.activeRelease == .lineageOS) }
         }
         .onChange(of: model.running) { _, running in
+            if !running { desktopCommandTask?.cancel() }
             media.setAvailable(scenePhase == .active && running && model.activeRelease == .lineageOS)
+        }
+        .onChange(of: openSharingPage, initial: true) { _, requested in
+            guard requested else { return }
+            openSharingPage = false
+            openGuestBrowser()
         }
         .alert("LineageOS Media", isPresented: Binding(
             get: { media.error != nil },
@@ -149,6 +160,13 @@ struct DesktopScreen: View {
         let keyboardHeight = max(0, available - (showsTrackpad ? padHeight + 12 : 0))
         return VStack(spacing: 0) {
             TerminalKeyboardDeck(height: keyboardHeight, keyAction: DesktopKeys.press) {
+                HStack(spacing: 5) {
+                    Button("Cut", systemImage: "scissors") { DesktopKeys.press(.character("x", shifted: "X"), .control) }
+                    Button("Copy", systemImage: "doc.on.doc") { DesktopKeys.press(.character("c", shifted: "C"), .control) }
+                    KeyboardPasteButton(paste: pasteIntoDesktop)
+                        .disabled(desktopCommandTask != nil)
+                }
+            } useSystemKeyboard: {
                 keyboardOverride = .system
             }
             .frame(height: keyboardHeight, alignment: .top)
@@ -221,11 +239,57 @@ struct DesktopScreen: View {
         guard desktopCommandTask == nil, showsBootDisplay else { return }
         desktopCommandTask = Task {
             defer { desktopCommandTask = nil }
-            for character in text {
-                guard !Task.isCancelled, model.running, let (usage, shifted) = DesktopKeys.ascii[character] else { return }
-                DesktopKeys.tap(usage, modifiers: shifted ? .shift : [])
-                try? await Task.sleep(for: .milliseconds(20))
+            await typeDisplayText(text, allowsUnicode: false)
+        }
+    }
+
+    private func pasteIntoDesktop(_ text: String) {
+        guard desktopCommandTask == nil, model.running, scenePhase == .active,
+              model.desktopReady || showsBootDisplay else { return }
+        let allowsUnicode = model.desktopReady && model.activeRelease != .lineageOS
+        guard text.unicodeScalars.allSatisfy({ scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: return false
+            default: return scalar.isASCII ? DesktopKeys.ascii[Character(scalar)] != nil : allowsUnicode
             }
+        }) else {
+            model.error = allowsUnicode
+                ? "Paste one line at a time into the desktop."
+                : "This guest’s keyboard paste supports single lines of basic Latin text."
+            return
+        }
+        desktopCommandTask = Task {
+            defer { desktopCommandTask = nil }
+            await typeDisplayText(text, allowsUnicode: allowsUnicode)
+        }
+    }
+
+    private func openGuestBrowser() {
+        guard desktopCommandTask == nil, model.running, model.desktopReady else { return }
+        desktopCommandTask = Task {
+            defer { desktopCommandTask = nil }
+            if model.activeRelease == .lineageOS {
+                // Android's Meta+B shortcut launches the default browser.
+                DesktopKeys.tap(5, modifiers: .superKey)
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard model.running, !Task.isCancelled else { return }
+                DesktopKeys.press(.character("l", shifted: "L"), .control)
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                await typeDisplayText(GuestSharing.address + "\r", allowsUnicode: false)
+            } else {
+                DesktopKeys.press(.function(2), .alt)
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                let launcher = #"sh -c 'gio open "$1" || xdg-open "$1" || exo-open --launch WebBrowser "$1"' lintra "#
+                await typeDisplayText(launcher + GuestSharing.address + "\r", allowsUnicode: false)
+            }
+        }
+    }
+
+    private func typeDisplayText(_ text: String, allowsUnicode: Bool) async {
+        for scalar in text.unicodeScalars {
+            guard model.running, !Task.isCancelled else { return }
+            DesktopKeys.type(scalar, allowsUnicode: allowsUnicode)
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
         }
     }
 
@@ -263,6 +327,9 @@ struct DesktopScreen: View {
                     Button("Update Display Modes", systemImage: "display", action: openDisplayUpdate)
                 }
                 if model.running && model.desktopReady {
+                    Button("Paste Guest Clipboard", systemImage: "doc.on.clipboard") {
+                        DesktopKeys.press(.character("v", shifted: "V"), .control)
+                    }
                     if model.showsUbuntuDesktopOptions {
                         if model.displayResizingConfigured {
                             Toggle("Follow Device Rotation", isOn: $followDeviceRotation)
@@ -279,6 +346,9 @@ struct DesktopScreen: View {
                     Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                 }
                 if model.running {
+                    if model.sharingAvailable, let openSharing {
+                        Button("Files & Clipboard", systemImage: "arrow.left.arrow.right", action: openSharing)
+                    }
                     if model.activeRelease == .lineageOS {
                         Button(media.cameraOn ? "Stop Sharing Camera" : "Share Camera",
                                systemImage: media.cameraOn ? "video.slash" : "video") {
@@ -695,16 +765,7 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
 
     func insertText(_ text: String) {
         for scalar in text.unicodeScalars {
-            if let (key, shifted) = DesktopKeys.ascii[Character(scalar)] {
-                DesktopKeys.tap(key, modifiers: shifted ? .shift : [])
-            } else if !scalar.isASCII {
-                // GTK's Unicode entry also works in the graphical login field.
-                DesktopKeys.tap(24, modifiers: [.control, .shift])
-                for digit in String(scalar.value, radix: 16) {
-                    if let (key, _) = DesktopKeys.ascii[digit] { DesktopKeys.tap(key, modifiers: []) }
-                }
-                DesktopKeys.tap(40, modifiers: [])
-            }
+            DesktopKeys.type(scalar, allowsUnicode: true)
         }
     }
 
@@ -929,6 +990,19 @@ private enum DesktopKeys {
         return keys
     }()
 
+    static func type(_ scalar: Unicode.Scalar, allowsUnicode: Bool) {
+        if let (key, shifted) = ascii[Character(scalar)] {
+            tap(key, modifiers: shifted ? .shift : [])
+        } else if allowsUnicode && !scalar.isASCII {
+            // GTK supports Unicode entry through Ctrl+Shift+U.
+            tap(24, modifiers: [.control, .shift])
+            for digit in String(scalar.value, radix: 16) {
+                if let (key, _) = ascii[digit] { tap(key, modifiers: []) }
+            }
+            tap(40, modifiers: [])
+        }
+    }
+
     static func press(_ key: TerminalKey, _ modifiers: TerminalModifiers) {
         var modifiers = modifiers
         let usage: UInt8
@@ -962,7 +1036,7 @@ private enum DesktopKeys {
     }
 
     static func tap(_ usage: UInt8, modifiers: TerminalModifiers) {
-        let order: [(TerminalModifiers, UInt8)] = [(.control, 0xe0), (.shift, 0xe1), (.alt, 0xe2)]
+        let order: [(TerminalModifiers, UInt8)] = [(.control, 0xe0), (.shift, 0xe1), (.alt, 0xe2), (.superKey, 0xe3)]
         let held = order.filter { modifiers.contains($0.0) }
         for (_, code) in held { ubuntu_desktop_key(code, true) }
         ubuntu_desktop_key(usage, true)

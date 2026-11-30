@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files &amp; Clipboard · Lintra</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { margin: 0; background: Canvas; color: CanvasText; }
+  main { margin: 3rem auto; max-width: 56rem; padding: 0 1rem; }
+  h1 { margin: 0 0 1rem; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+  h2 { margin: 0 0 .75rem; font-size: 1.25rem; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+  section { border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas); border-radius: 1rem; padding: 1rem; }
+  label { display: block; font-weight: 600; margin-top: 1rem; }
+  button, input, textarea { font: inherit; }
+  input, textarea { box-sizing: border-box; width: 100%; margin: .3rem 0 .65rem; }
+  textarea { min-height: 5.2rem; resize: vertical; }
+  button { padding: .35rem .75rem; border-radius: .45rem; cursor: pointer; }
+  button:disabled { cursor: default; }
+  a { overflow-wrap: anywhere; }
+  ul { padding-left: 1.4rem; }
+  .status { min-height: 1.5em; margin-bottom: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lintra Files &amp; Clipboard</h1>
+  <div class="panels">
+    <section>
+      <h2>Shared files</h2>
+      <button id="refresh-files" type="button">Refresh Files</button>
+      <ul id="files" aria-label="Shared files"></ul>
+      <label for="upload-files">Choose files to send to iOS</label>
+      <input id="upload-files" type="file" multiple>
+      <button id="send-files" type="button">Send Files</button>
+      <p id="file-status" class="status" role="status"></p>
+    </section>
+    <section>
+      <h2>Clipboard</h2>
+      <button id="get-text" type="button">Get iOS Text</button>
+      <label for="received-text">Text from iOS</label>
+      <textarea id="received-text" readonly></textarea>
+      <button id="select-text" type="button">Select Text</button>
+      <label for="send-text">Paste guest text here</label>
+      <textarea id="send-text"></textarea>
+      <button id="send-clipboard" type="button">Send to iOS</button>
+      <p id="clipboard-status" class="status" role="status"></p>
+    </section>
+  </div>
+</main>
+<script>
+  const element = (id) => document.getElementById(id);
+  const fileStatus = element("file-status");
+  const clipboardStatus = element("clipboard-status");
+  const clipboard = "/.lintra/clipboard";
+  const davNamespace = "DAV:";
+
+  async function refreshFiles() {
+    const response = await fetch("/", { method: "PROPFIND", headers: { Depth: "1" } });
+    if (!response.ok) throw new Error("Could not load shared files.");
+    const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
+    if (xml.documentElement.namespaceURI !== davNamespace) throw new Error("Could not read the file list.");
+    const items = [];
+    for (const entry of xml.getElementsByTagNameNS(davNamespace, "response")) {
+      const path = entry.getElementsByTagNameNS(davNamespace, "href")[0]?.textContent;
+      const name = entry.getElementsByTagNameNS(davNamespace, "displayname")[0]?.textContent;
+      if (!path || path === "/" || !name) continue;
+      const link = document.createElement("a");
+      link.href = path;
+      link.download = name;
+      link.textContent = name;
+      const item = document.createElement("li");
+      item.append(link);
+      items.push(item);
+    }
+    element("files").replaceChildren(...items);
+    return items.length;
+  }
+
+  async function refresh() {
+    try {
+      fileStatus.textContent = await refreshFiles() ? "" : "No files yet.";
+    } catch (error) {
+      fileStatus.textContent = error.message;
+    }
+  }
+
+  element("refresh-files").addEventListener("click", refresh);
+  element("send-files").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const input = element("upload-files");
+    if (!input.files.length) {
+      fileStatus.textContent = "Choose one or more files.";
+      return;
+    }
+    button.disabled = true;
+    const failures = [];
+    let sent = 0;
+    try {
+      for (const file of input.files) {
+        fileStatus.textContent = "Sending " + file.name + "…";
+        try {
+          const response = await fetch("/" + encodeURIComponent(file.name), { method: "PUT", body: file });
+          if (response.ok) sent++;
+          else failures.push(response.status === 409 ? file.name + " already exists." : "Could not send " + file.name + ".");
+        } catch {
+          failures.push("Could not send " + file.name + ".");
+        }
+      }
+      await refreshFiles();
+      fileStatus.textContent = (sent ? sent + (sent === 1 ? " file sent. " : " files sent. ") : "") + failures.join(" ");
+      input.value = "";
+    } catch (error) {
+      fileStatus.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  element("get-text").addEventListener("click", async () => {
+    try {
+      const response = await fetch(clipboard, { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not get iOS text.");
+      if (response.status === 204) {
+        element("received-text").value = "";
+        clipboardStatus.textContent = "Send text from Lintra’s Files & Clipboard panel first.";
+        return;
+      }
+      element("received-text").value = await response.text();
+      clipboardStatus.textContent = "Text received. Select it and copy it in the guest.";
+    } catch (error) {
+      clipboardStatus.textContent = error.message;
+    }
+  });
+
+  element("select-text").addEventListener("click", () => {
+    element("received-text").focus();
+    element("received-text").select();
+  });
+  element("send-clipboard").addEventListener("click", async () => {
+    const text = element("send-text").value;
+    if (!text) {
+      clipboardStatus.textContent = "Paste text to send.";
+      return;
+    }
+    if (new TextEncoder().encode(text).length > 1048576) {
+      clipboardStatus.textContent = "Share up to 1 MB of text at a time.";
+      return;
+    }
+    try {
+      const response = await fetch(clipboard, {
+        method: "PUT", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text
+      });
+      if (!response.ok) throw new Error("Could not send text to iOS.");
+      clipboardStatus.textContent = "Sent. Tap Copy Guest Text in Lintra.";
+    } catch (error) {
+      clipboardStatus.textContent = error.message;
+    }
+  });
+  refresh();
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@ struct TerminalScreen: View {
     var openDesktop: (() -> Void)? = nil
     var showsDesktopSetup = false
     var setupOption: DesktopSetupOption?
+    var openSharing: (() -> Void)? = nil
 
     private var accountRename: AccountRenameControls? {
         model.accountRename.map { request in
@@ -23,7 +24,7 @@ struct TerminalScreen: View {
 
     var body: some View {
         TerminalSessionView(
-            text: model.console, running: model.running, send: model.send,
+            text: model.console, running: model.running, send: model.send, paste: model.pasteConsoleText,
             shutdown: model.shutdown, forceStop: model.forceStop,
             waitingForLoginPassword: model.waitingForLoginPassword,
             accountRename: accountRename,
@@ -37,6 +38,7 @@ struct TerminalScreen: View {
                 : nil,
             showDesktopLog: desktopLogAction,
             canShowDesktopLog: model.canShowDesktopLog,
+            openSharing: model.sharingAvailable ? openSharing : nil,
             openDesktop: openDesktop
         )
         .onDisappear(perform: model.checkpoint)
@@ -79,6 +81,7 @@ struct TerminalSessionView: View {
     let text: String
     let running: Bool
     let send: (String) -> Void
+    let paste: (String) -> Void
     let shutdown: () -> Void
     let forceStop: () -> Void
     var waitingForLoginPassword = false
@@ -87,6 +90,7 @@ struct TerminalSessionView: View {
     var desktopSetup: DesktopSetupControls? = nil
     var showDesktopLog: (() -> Void)? = nil
     var canShowDesktopLog = false
+    var openSharing: (() -> Void)? = nil
     var openDesktop: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -95,6 +99,7 @@ struct TerminalSessionView: View {
     @State private var keyboardOverride: InputMode?
     @State private var controlsExpanded = true
     @State private var inputScrollRequest = 0
+    @State private var selectedConsoleText: String?
     @State private var confirmForceStop = false
 
     private enum InputMode { case hidden, deck, system }
@@ -116,7 +121,10 @@ struct TerminalSessionView: View {
             Text("The guest may lose unsaved work.")
         }
         .onChange(of: running) { _, active in
-            if !active { keyboardOverride = nil }
+            if !active {
+                keyboardOverride = nil
+                selectedConsoleText = nil
+            }
         }
         .onChange(of: waitingForLoginPassword, initial: true) { _, waiting in
             if waiting && keyboardOverride == nil { keyboardOverride = .deck }
@@ -148,7 +156,8 @@ struct TerminalSessionView: View {
                     bottom: textBottom,
                     right: max(safe.trailing, 12)
                 ),
-                send: typeInConsole
+                send: typeInConsole,
+                onSelectionChange: { selectedConsoleText = $0 }
             ) { folded in
                 if halfOpen != folded {
                     keyboardOverride = nil
@@ -167,7 +176,9 @@ struct TerminalSessionView: View {
             .frame(maxHeight: .infinity, alignment: .top)
 
             if mode == .deck {
-                TerminalKeyboardDeck(height: heights.keys, send: typeInConsole) {
+                TerminalKeyboardDeck(height: heights.keys, keyAction: pressConsoleKey) {
+                    clipboardButtons
+                } useSystemKeyboard: {
                     keyboardOverride = .system
                 }
                 .padding(.leading, safe.leading)
@@ -175,9 +186,9 @@ struct TerminalSessionView: View {
                 .frame(height: dockHeight, alignment: .top)
                 .background(Color(white: 0.11).opacity(overlaysConsole ? 0.93 : 1))
             } else if mode == .system {
-                TerminalShortcutBar(keyAction: { key, modifiers in
-                    if let text = key.text(for: modifiers) { typeInConsole(text) }
-                }) {
+                TerminalShortcutBar(keyAction: pressConsoleKey) {
+                    clipboardButtons
+                } function: {
                     EmptyView()
                 } switchKeyboard: {
                     Button("Terminal Keyboard", systemImage: "keyboard") { keyboardOverride = .deck }
@@ -203,6 +214,25 @@ struct TerminalSessionView: View {
             .padding(.trailing, max(safe.trailing, 12) + 4)
             .padding(.bottom, controlsBottom)
         }
+    }
+
+    private var clipboardButtons: some View {
+        HStack(spacing: 5) {
+            Button("Cut", systemImage: "scissors") {}
+                .disabled(true)
+            Button("Copy", systemImage: "doc.on.doc") {
+                if let selectedConsoleText { UIPasteboard.general.string = selectedConsoleText }
+            }
+            .disabled(selectedConsoleText == nil)
+            KeyboardPasteButton { text in
+                inputScrollRequest &+= 1
+                paste(text)
+            }
+        }
+    }
+
+    private func pressConsoleKey(_ key: TerminalKey, _ modifiers: TerminalModifiers) {
+        if let text = key.text(for: modifiers) { typeInConsole(text) }
     }
 
     private func typeInConsole(_ input: String) {
@@ -312,6 +342,9 @@ struct TerminalSessionView: View {
                             Button("Show Desktop Log", systemImage: "doc.text", action: showDesktopLog)
                                 .disabled(!canShowDesktopLog)
                         }
+                        if let openSharing {
+                            Button("Files & Clipboard", systemImage: "arrow.left.arrow.right", action: openSharing)
+                        }
                         if let desktopSetup {
                             Menu("Enter Setup Command", systemImage: "text.cursor") {
                                 ForEach(desktopSetup.options, id: \.self) { option in
@@ -373,12 +406,14 @@ private struct ConsoleView: UIViewRepresentable {
     let inputScrollRequest: Int
     let insets: UIEdgeInsets
     let send: (String) -> Void
+    let onSelectionChange: (String?) -> Void
     let onPostureChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> ConsoleSurface { ConsoleSurface() }
 
     func updateUIView(_ view: ConsoleSurface, context: Context) {
         view.send = send
+        view.onSelectionChange = onSelectionChange
         view.onPostureChange = onPostureChange
         view.update(text: text, insets: insets, inputScrollRequest: inputScrollRequest)
         view.setSystemKeyboardVisible(showSystemKeyboard)
@@ -392,6 +427,7 @@ private final class ConsoleSurface: UIView, UIKeyInput, UITextViewDelegate {
     private var followsOutput = true
     private var updatingViewport = false
     var send: ((String) -> Void)?
+    var onSelectionChange: ((String?) -> Void)?
     var onPostureChange: ((Bool) -> Void)?
 
     override var canBecomeFirstResponder: Bool { wantsSystemKeyboard }
@@ -520,6 +556,17 @@ private final class ConsoleSurface: UIView, UIKeyInput, UITextViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !updatingViewport, scrollView.isDragging || scrollView.isDecelerating else { return }
         followsOutput = isNearBottom
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        // Layout and transcript updates can also change the selection.
+        Task { @MainActor [weak self] in
+            guard let self, self.window != nil else { return }
+            let selection = self.output.selectedTextRange.flatMap { range in
+                range.isEmpty ? nil : self.output.text(in: range)
+            }
+            self.onSelectionChange?(selection)
+        }
     }
 
     private var isNearBottom: Bool { bottomOffset - output.contentOffset.y <= 28 }

@@ -37,6 +37,8 @@ targets:
       - path: Shared
       - path: Resources/henge-jit.js
         buildPhase: resources
+      - path: Resources/GuestSharing.html
+        buildPhase: resources
       - path: Resources/idevice-LICENSE.txt
         buildPhase: resources
       - path: Resources/ZIPFoundation-LICENSE.txt

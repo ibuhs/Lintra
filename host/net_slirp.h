@@ -6,6 +6,7 @@
 
 /* Before hv_net_attach: the Unix socket behind the guest's 10.0.2.4:80 (share.c). */
 void hv_net_set_share_socket(const char *path);
+int hv_net_share_up(void);
 /* User-mode NAT for the guest's virtio-net (see net_slirp.c). Returns 0 on success. */
 int hv_net_attach(HvMachine *m, HvVirtioNet *n);
 /* CPU thread, from the board's tick: hand frames for the guest to the device. */

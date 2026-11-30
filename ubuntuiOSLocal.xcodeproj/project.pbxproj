@@ -23,6 +23,7 @@
 		382DC9AFB9AD03B67F385B5E /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = C3FF2E02B2AF132BB049F45E /* libz.tbd */; };
 		3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 81825CF298CF2F6D5C5AD99F /* LICENSE */; };
 		402489957B9294FBCEF1DF84 /* StikJIT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */; };
+		4239218EFE45AC14DFE70B75 /* GuestSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A737DCF5F87542FFE2EC12 /* GuestSharing.swift */; };
 		42AB055A92397C65D9D220E2 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 6D1A95CD5143C437948B8289 /* ZIPFoundation */; };
 		46F195B6306C928DBBE59930 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4CF1E44A5148E9189B8AF8 /* PacketTunnelProvider.swift */; };
 		481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */; };
@@ -34,6 +35,7 @@
 		6E9106A028B4AAAFAC444A35 /* TerminalKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88DD93207EB596C8F92B614 /* TerminalKeyboardView.swift */; };
 		6FFC6A6016DDC5D649438681 /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 4836504C9E25FAEBE25B937B /* henge-jit.js */; };
 		75335A88919CDC723929D33B /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72456E6B0C66471586BE5712 /* JITService.swift */; };
+		77059E887614F7776DDBB0AB /* GuestSharing.html in Resources */ = {isa = PBXBuildFile; fileRef = 74DD5E2B814BB97EAA39EB4B /* GuestSharing.html */; };
 		77771ACFAE055113A41FD530 /* UbuntuVM.c in Sources */ = {isa = PBXBuildFile; fileRef = 1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */; };
 		82AE00CF93B54D391A4FF1FE /* JITExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3863C903484478BECB0DC228 /* JITExtension.swift */; };
 		8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8662EDB7134A8D9573A8C22F /* GuestPassword.swift */; };
@@ -139,11 +141,13 @@
 		70C63CBF891B9944A3187FB0 /* CloudImage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CloudImage.c; sourceTree = "<group>"; };
 		72456E6B0C66471586BE5712 /* JITService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITService.swift; sourceTree = "<group>"; };
 		73F2E874BADA3E94F097AE5C /* UbuntuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuModel.swift; sourceTree = "<group>"; };
+		74DD5E2B814BB97EAA39EB4B /* GuestSharing.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = GuestSharing.html; sourceTree = "<group>"; };
 		77F0817D84E23F6750697D2A /* winios_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = winios_jit.h; sourceTree = "<group>"; };
 		7D371720D7D155651FB61C4B /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "StikJIT-LICENSE.txt"; sourceTree = "<group>"; };
 		7E3F0ACF443FC076060D0235 /* ubuntuiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ubuntuiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		81825CF298CF2F6D5C5AD99F /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
+		81A737DCF5F87542FFE2EC12 /* GuestSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestSharing.swift; sourceTree = "<group>"; };
 		8517B9E10304BAF56B480838 /* StikJIT.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = StikJIT.xcframework; path = ios/deps/StikJIT.xcframework; sourceTree = "<group>"; };
 		8662EDB7134A8D9573A8C22F /* GuestPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestPassword.swift; sourceTree = "<group>"; };
 		8892C027E15D1F6B4F76C166 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
@@ -211,6 +215,7 @@
 			isa = PBXGroup;
 			children = (
 				D2D2E219C893353035E51A51 /* Desktop.iso */,
+				74DD5E2B814BB97EAA39EB4B /* GuestSharing.html */,
 				4836504C9E25FAEBE25B937B /* henge-jit.js */,
 				A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */,
 				C0B76AECC211848DAFB4681C /* Seed.iso */,
@@ -295,6 +300,7 @@
 				E37460949878FF70394EC70D /* DesktopTrackpad.swift */,
 				4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */,
 				8662EDB7134A8D9573A8C22F /* GuestPassword.swift */,
+				81A737DCF5F87542FFE2EC12 /* GuestSharing.swift */,
 				544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */,
 				066649CD894C01F45B11BDD7 /* LocalDevicePairing.swift */,
 				57A0D6155C381CD2A55A54B3 /* LocalPairingListener.swift */,
@@ -462,6 +468,7 @@
 				0F14F3ED5ECDFC83DC566E4F /* Assets.xcassets in Resources */,
 				259D1BE71CCF3CB5C25F2C74 /* Desktop.iso in Resources */,
 				077A96B752BFA4DDB80F7FC0 /* Firmware in Resources */,
+				77059E887614F7776DDBB0AB /* GuestSharing.html in Resources */,
 				3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */,
 				1811B88A490B6FBB6808475B /* Seed.iso in Resources */,
 				481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */,
@@ -501,6 +508,7 @@
 				116208C7BFDECF30D3CB6328 /* DesktopTrackpad.swift in Sources */,
 				FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */,
 				8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */,
+				4239218EFE45AC14DFE70B75 /* GuestSharing.swift in Sources */,
 				28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */,
 				75335A88919CDC723929D33B /* JITService.swift in Sources */,
 				8D5C0E7798F6C9AAF2771AF1 /* LocalDevicePairing.swift in Sources */,

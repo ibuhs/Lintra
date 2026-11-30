@@ -34,10 +34,12 @@
 
 #define HEAD_MAX (32 * 1024)
 #define SMALL_BODY_MAX (16 * 1024 * 1024) /* a clipboard, or a request's XML */
+#define TRANSFER_TEXT_MAX (1024 * 1024)
 #define TEMP_PREFIX ".henge-put-"
 
 static char root[PATH_MAX];
 static char agent_path[PATH_MAX];
+static char transfer_page[PATH_MAX];
 
 /* ---- the clipboard ---- */
 
@@ -52,6 +54,8 @@ static time_t last_oauth_seen;
 static int guest_oauth_done;
 static int url_handler_enabled = -1;
 static time_t agent_seen;
+static int transfer_active;
+static unsigned long transfer_session;
 
 static int is_url_handler_on(void) {
     if (url_handler_enabled < 0) {
@@ -109,6 +113,32 @@ void hv_share_set_clipboard(const char *text) {
     pthread_mutex_unlock(&clip_mu);
 }
 
+void hv_share_set_transfer_active(int active) {
+    pthread_mutex_lock(&clip_mu);
+    transfer_active = active;
+    transfer_session++;
+    free(device_clip);
+    free(guest_clip);
+    device_clip = guest_clip = NULL;
+    pthread_mutex_unlock(&clip_mu);
+}
+
+int hv_share_send_text(const char *text) {
+    if (!text || strlen(text) > TRANSFER_TEXT_MAX) return 0;
+    char *copy = strdup(text);
+    if (!copy) return 0;
+    pthread_mutex_lock(&clip_mu);
+    if (transfer_active) {
+        free(device_clip);
+        device_clip = copy;
+        copy = NULL;
+    }
+    pthread_mutex_unlock(&clip_mu);
+    int accepted = copy == NULL;
+    free(copy);
+    return accepted;
+}
+
 char *hv_share_take_clipboard(void) {
     pthread_mutex_lock(&clip_mu);
     char *text = guest_clip;
@@ -141,6 +171,7 @@ typedef struct Request {
     char if_header[256];
     long long length;
     int chunked, expect_continue, close, overwrite, depth;
+    int transfer_host, foreign_origin;
     long long range_from, range_to; /* -1: none */
     long chunk_left;
     int body_done;
@@ -288,13 +319,13 @@ static int body_discard(Conn *c, Request *r) {
     }
 }
 
-static char *body_small(Conn *c, Request *r, size_t *len) {
+static char *body_small(Conn *c, Request *r, size_t *len, size_t limit) {
     Text t = {0};
     char piece[16384];
     body_ready(c, r);
     for (;;) {
         ssize_t got = body_read(c, r, piece, sizeof piece);
-        if (got < 0 || t.len + (size_t)got > SMALL_BODY_MAX) {
+        if (got < 0 || t.len + (size_t)got > limit) {
             free(t.s);
             return NULL;
         }
@@ -359,6 +390,14 @@ static int local_path(const char *path, char *out, size_t cap) {
     return 0;
 }
 
+static int transfer_filename(const char *name) {
+    if (!*name || *name == '.') return 0;
+    for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
+        if (*p == '/' || *p < 32 || *p == 127) return 0;
+    }
+    return 1;
+}
+
 /* ---- the folder ---- */
 
 static void add_entry(Text *t, const char *url_path, const char *name, const struct stat *st, int is_root) {
@@ -403,7 +442,8 @@ static int do_propfind(Conn *c, Request *r) {
     adds(&t, "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">");
     const char *slash = strrchr(r->path, '/');
     int is_root = strcmp(r->path, "/") == 0;
-    add_entry(&t, r->path, is_root ? "Henge" : (slash && slash[1] ? slash + 1 : r->path), &st, is_root);
+    add_entry(&t, r->path, is_root ? (transfer_page[0] ? "Lintra Shared Files" : "Henge") :
+              (slash && slash[1] ? slash + 1 : r->path), &st, is_root);
     if (S_ISDIR(st.st_mode) && r->depth != 0) {
         DIR *d = opendir(local);
         struct dirent *e;
@@ -414,6 +454,7 @@ static int do_propfind(Conn *c, Request *r) {
             if (snprintf(child, sizeof child, "%s/%s", local, e->d_name) >= (int)sizeof child) continue;
             if (snprintf(url, sizeof url, "%s%s%s", r->path, r->path[strlen(r->path) - 1] == '/' ? "" : "/", e->d_name) >= (int)sizeof url) continue;
             if (lstat(child, &cs) != 0 || !(S_ISREG(cs.st_mode) || S_ISDIR(cs.st_mode))) continue; /* no links out of the folder */
+            if (transfer_page[0] && (!S_ISREG(cs.st_mode) || !transfer_filename(e->d_name))) continue;
             add_entry(&t, url, e->d_name, &cs, 0);
         }
         if (d) closedir(d);
@@ -440,12 +481,12 @@ static int do_get(Conn *c, Request *r) {
     char local[PATH_MAX];
     struct stat st;
     if (local_path(r->path, local, sizeof local) != 0) return respond_empty(c, r, 404, "Not Found");
-    int fd = open(local, O_RDONLY | O_NOFOLLOW);
+    int fd = open(local, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0 || fstat(fd, &st) != 0) {
         if (fd >= 0) close(fd);
         return respond_empty(c, r, 404, "Not Found");
     }
-    if (S_ISDIR(st.st_mode)) {
+    if (!S_ISREG(st.st_mode)) {
         close(fd);
         return respond_empty(c, r, 405, "Method Not Allowed");
     }
@@ -478,12 +519,15 @@ static int do_get(Conn *c, Request *r) {
                      partial ? "206 Partial Content" : "200 OK", len, modified, (unsigned long long)st.st_size,
                      (unsigned long long)st.st_mtimespec.tv_sec);
     if (partial) n += snprintf(head + n, sizeof head - (size_t)n, "Content-Range: bytes %lld-%lld/%lld\r\n", from, to, (long long)st.st_size);
+    if (transfer_page[0]) n += snprintf(head + n, sizeof head - (size_t)n,
+        "Content-Disposition: attachment\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n");
     n += snprintf(head + n, sizeof head - (size_t)n, "%s\r\n", r->close ? "Connection: close\r\n" : "");
     int rc = send_all(c->fd, head, (size_t)n);
     if (rc == 0 && strcmp(r->method, "HEAD") != 0) {
         static const size_t piece = 256 * 1024;
         char *buf = malloc(piece);
         long long at = from, left = len;
+        if (!buf) rc = -1;
         while (rc == 0 && left > 0) {
             ssize_t got = pread(fd, buf, (size_t)left < piece ? (size_t)left : piece, at);
             if (got <= 0) rc = -1;
@@ -499,7 +543,7 @@ static int do_get(Conn *c, Request *r) {
 }
 
 /* Into a temporary file beside it, then renamed, so a transfer cut short leaves the old file alone. */
-static int do_put(Conn *c, Request *r) {
+static int do_put(Conn *c, Request *r, unsigned long session) {
     char local[PATH_MAX], temp[PATH_MAX];
     struct stat st;
     if (local_path(r->path, local, sizeof local) != 0) {
@@ -507,6 +551,10 @@ static int do_put(Conn *c, Request *r) {
         return respond_empty(c, r, 403, "Forbidden");
     }
     int existed = stat(local, &st) == 0;
+    if (existed && session) {
+        r->close = 1;
+        return respond_empty(c, r, 409, "File Already Exists");
+    }
     if (existed && S_ISDIR(st.st_mode)) {
         if (body_discard(c, r) != 0) return -1;
         return respond_empty(c, r, 405, "Method Not Allowed");
@@ -527,6 +575,12 @@ static int do_put(Conn *c, Request *r) {
     body_ready(c, r);
     static const size_t piece = 256 * 1024;
     char *buf = malloc(piece);
+    if (!buf) {
+        close(fd);
+        unlink(temp);
+        r->close = 1;
+        return respond_empty(c, r, 507, "Insufficient Storage");
+    }
     int full = 0;
     for (;;) {
         ssize_t got = body_read(c, r, buf, piece);
@@ -551,6 +605,18 @@ static int do_put(Conn *c, Request *r) {
     }
     free(buf);
     close(fd);
+    if (session && !full) {
+        pthread_mutex_lock(&clip_mu);
+        int active = transfer_active && session == transfer_session;
+        int result = active ? renamex_np(temp, local, RENAME_EXCL) : -1;
+        int conflict = result != 0 && errno == EEXIST;
+        pthread_mutex_unlock(&clip_mu);
+        if (result == 0) return respond_empty(c, r, 201, "Created");
+        unlink(temp);
+        if (!active) return respond_empty(c, r, 503, "Sharing Unavailable");
+        return conflict ? respond_empty(c, r, 409, "File Already Exists")
+                        : respond_empty(c, r, 507, "Insufficient Storage");
+    }
     if (full || rename(temp, local) != 0) {
         unlink(temp);
         return respond_empty(c, r, 507, "Insufficient Storage");
@@ -700,7 +766,7 @@ static int clipboard_get(Conn *c, Request *r) {
 
 static int clipboard_put(Conn *c, Request *r) {
     size_t len = 0;
-    char *text = body_small(c, r, &len);
+    char *text = body_small(c, r, &len, SMALL_BODY_MAX);
     if (!text) return -1;
     pthread_mutex_lock(&clip_mu);
     free(guest_clip);
@@ -725,7 +791,7 @@ static void auto_forward_localhost_ports(const char *url) {
 
 static int open_url_put(Conn *c, Request *r) {
     size_t len = 0;
-    char *url = body_small(c, r, &len);
+    char *url = body_small(c, r, &len, SMALL_BODY_MAX);
     if (!url) return -1;
     while (len > 0 && (url[len - 1] == '\n' || url[len - 1] == '\r' || url[len - 1] == ' ')) url[--len] = 0;
     if (strncasecmp(url, "http://", 7) == 0 || strncasecmp(url, "https://", 8) == 0) {
@@ -776,7 +842,7 @@ static int serve_henge(Conn *c, Request *r) {
     }
     if (!strcmp(what, "expose-port") && (!strcmp(r->method, "PUT") || !strcmp(r->method, "POST"))) {
         size_t len = 0;
-        char *pstr = body_small(c, r, &len);
+        char *pstr = body_small(c, r, &len, SMALL_BODY_MAX);
         if (!pstr) return -1;
         int port = atoi(pstr);
         free(pstr);
@@ -787,6 +853,83 @@ static int serve_henge(Conn *c, Request *r) {
         return respond_empty(c, r, 400, "Bad Request");
     }
     if (body_discard(c, r) != 0) return -1;
+    return respond_empty(c, r, 404, "Not Found");
+}
+
+static int serve_transfer_page(Conn *c, Request *r) {
+    if (body_discard(c, r) != 0) return -1;
+    int fd = open(transfer_page, O_RDONLY);
+    char page[16384];
+    ssize_t count = fd < 0 ? -1 : read(fd, page, sizeof page);
+    if (fd >= 0) close(fd);
+    if (count <= 0 || count == sizeof page) return respond_empty(c, r, 500, "Transfer Page Unavailable");
+    return respond(c, r, 200, "OK",
+                   "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n"
+                   "X-Content-Type-Options: nosniff\r\n"
+                   "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                   "connect-src 'self'; frame-ancestors 'none'; form-action 'none'\r\n",
+                   page, (size_t)count);
+}
+
+static int transfer_clipboard(Conn *c, Request *r, unsigned long session) {
+    if (strcmp(r->method, "PUT") == 0) {
+        size_t length = 0;
+        char *text = body_small(c, r, &length, TRANSFER_TEXT_MAX);
+        if (!text) {
+            r->close = 1;
+            return respond_empty(c, r, 400, "Invalid Clipboard Text");
+        }
+        if (memchr(text, 0, length)) {
+            free(text);
+            return respond_empty(c, r, 400, "Invalid Clipboard Text");
+        }
+        pthread_mutex_lock(&clip_mu);
+        int active = transfer_active && session == transfer_session;
+        if (active) {
+            free(guest_clip);
+            guest_clip = text;
+        } else free(text);
+        pthread_mutex_unlock(&clip_mu);
+        return active ? respond_empty(c, r, 204, "No Content") : respond_empty(c, r, 503, "Sharing Unavailable");
+    }
+    if (body_discard(c, r) != 0) return -1;
+    if (strcmp(r->method, "GET") != 0) return respond_empty(c, r, 405, "Method Not Allowed");
+    pthread_mutex_lock(&clip_mu);
+    char *text = transfer_active && session == transfer_session && device_clip ? strdup(device_clip) : NULL;
+    pthread_mutex_unlock(&clip_mu);
+    int result = text ? respond(c, r, 200, "OK", "Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n",
+                                text, strlen(text))
+                      : respond(c, r, 204, "No Content", "Cache-Control: no-store\r\n", NULL, 0);
+    free(text);
+    return result;
+}
+
+static int handle_transfer(Conn *c, Request *r) {
+    pthread_mutex_lock(&clip_mu);
+    unsigned long session = transfer_active ? transfer_session : 0;
+    pthread_mutex_unlock(&clip_mu);
+    if (r->transfer_host != 1 || r->foreign_origin) {
+        r->close = 1;
+        return respond_empty(c, r, 403, "Forbidden");
+    }
+    if (!session) {
+        r->close = 1;
+        return respond_empty(c, r, 503, "Sharing Unavailable");
+    }
+    if (strcmp(r->path, "/.lintra/clipboard") == 0) return transfer_clipboard(c, r, session);
+    const char *method = r->method;
+    int is_root = strcmp(r->path, "/") == 0;
+    if (is_root || transfer_filename(r->path + 1)) {
+        if (strcmp(method, "GET") == 0 || strcmp(method, "HEAD") == 0)
+            return is_root ? serve_transfer_page(c, r) : do_get(c, r);
+        if (strcmp(method, "OPTIONS") == 0) {
+            if (body_discard(c, r) != 0) return -1;
+            return respond(c, r, 200, "OK", "DAV: 1\r\nAllow: OPTIONS, GET, HEAD, PROPFIND, PUT\r\n", NULL, 0);
+        }
+        if (is_root && strcmp(method, "PROPFIND") == 0) return do_propfind(c, r);
+        if (!is_root && strcmp(method, "PUT") == 0) return do_put(c, r, session);
+    }
+    r->close = 1;
     return respond_empty(c, r, 404, "Not Found");
 }
 
@@ -843,6 +986,11 @@ static int read_request(Conn *c, Request *r) {
         if (header_is(line, "Content-Length", &v)) r->length = strtoll(v, NULL, 10);
         else if (header_is(line, "Transfer-Encoding", &v)) r->chunked = strcasestr(v, "chunked") != NULL;
         else if (header_is(line, "Expect", &v)) r->expect_continue = strcasestr(v, "100-continue") != NULL;
+        else if (header_is(line, "Host", &v)) {
+            int expected = strcmp(v, HV_SHARE_ADDR) == 0 || strcmp(v, HV_SHARE_ADDR ":80") == 0;
+            r->transfer_host = expected && r->transfer_host == 0 ? 1 : -1;
+        }
+        else if (header_is(line, "Origin", &v)) r->foreign_origin |= strcmp(v, "http://" HV_SHARE_ADDR) != 0;
         else if (header_is(line, "Connection", &v)) r->close = strcasestr(v, "close") != NULL || r->close;
         else if (header_is(line, "Depth", &v)) r->depth = v[0] == '0' ? 0 : 1;
         else if (header_is(line, "Overwrite", &v)) r->overwrite = v[0] != 'F' && v[0] != 'f';
@@ -870,6 +1018,7 @@ static int read_request(Conn *c, Request *r) {
 }
 
 static int handle(Conn *c, Request *r) {
+    if (transfer_page[0]) return handle_transfer(c, r);
     if (!strncmp(r->path, "/.henge/", 8)) return serve_henge(c, r);
     const char *m = r->method;
     if (!strcmp(m, "OPTIONS")) {
@@ -880,7 +1029,7 @@ static int handle(Conn *c, Request *r) {
     if (!strcmp(m, "PROPFIND")) return do_propfind(c, r);
     if (!strcmp(m, "PROPPATCH")) return do_proppatch(c, r);
     if (!strcmp(m, "GET") || !strcmp(m, "HEAD")) return do_get(c, r);
-    if (!strcmp(m, "PUT")) return do_put(c, r);
+    if (!strcmp(m, "PUT")) return do_put(c, r, 0);
     if (!strcmp(m, "DELETE")) return do_delete(c, r);
     if (!strcmp(m, "MKCOL")) return do_mkcol(c, r);
     if (!strcmp(m, "MOVE")) return do_move_copy(c, r, 1);
@@ -894,10 +1043,12 @@ static int handle(Conn *c, Request *r) {
     return respond_empty(c, r, 405, "Method Not Allowed");
 }
 
+static unsigned int transfer_clients;
+
 static void *connection(void *arg) {
     Conn *c = arg;
     Request *r = malloc(sizeof *r);
-    for (;;) {
+    while (r) {
         int got = read_request(c, r);
         if (got <= 0) {
             if (got < 0) {
@@ -914,6 +1065,7 @@ static void *connection(void *arg) {
     close(c->fd);
     free(r);
     free(c);
+    if (transfer_page[0]) __atomic_sub_fetch(&transfer_clients, 1, __ATOMIC_RELAXED);
     return NULL;
 }
 
@@ -928,13 +1080,29 @@ static void *listener(void *arg) {
         }
         int on = 1;
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+        if (transfer_page[0]) {
+            if (__atomic_add_fetch(&transfer_clients, 1, __ATOMIC_RELAXED) > 8) {
+                __atomic_sub_fetch(&transfer_clients, 1, __ATOMIC_RELAXED);
+                close(fd);
+                continue;
+            }
+            struct timeval timeout = {.tv_sec = 30};
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+        }
         Conn *c = calloc(1, sizeof *c);
+        if (!c) {
+            if (transfer_page[0]) __atomic_sub_fetch(&transfer_clients, 1, __ATOMIC_RELAXED);
+            close(fd);
+            continue;
+        }
         c->fd = fd;
         pthread_t t;
         pthread_attr_t a;
         pthread_attr_init(&a);
         pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
         if (pthread_create(&t, &a, connection, c) != 0) {
+            if (transfer_page[0]) __atomic_sub_fetch(&transfer_clients, 1, __ATOMIC_RELAXED);
             close(fd);
             free(c);
         }
@@ -943,11 +1111,12 @@ static void *listener(void *arg) {
     return NULL;
 }
 
-int hv_share_start(const char *folder, const char *socket_path, const char *agent) {
+static int start_share(const char *folder, const char *socket_path, const char *agent, const char *page) {
     static int started;
     if (started) return 0;
     if (!realpath(folder, root)) return -1;
     if (agent) snprintf(agent_path, sizeof agent_path, "%s", agent);
+    if (page && !realpath(page, transfer_page)) return -1;
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
     if (strlen(socket_path) >= sizeof addr.sun_path) {
         fprintf(stderr, "hengevm: share: socket path too long: %s\n", socket_path);
@@ -963,8 +1132,20 @@ int hv_share_start(const char *folder, const char *socket_path, const char *agen
     }
     chmod(socket_path, 0600);
     pthread_t t;
-    pthread_create(&t, NULL, listener, (void *)(intptr_t)server);
+    if (pthread_create(&t, NULL, listener, (void *)(intptr_t)server) != 0) {
+        close(server);
+        unlink(socket_path);
+        return -1;
+    }
     pthread_detach(t);
     started = 1;
     return 0;
+}
+
+int hv_share_start(const char *folder, const char *socket_path, const char *agent) {
+    return start_share(folder, socket_path, agent, NULL);
+}
+
+int hv_share_start_transfer(const char *folder, const char *socket_path, const char *page) {
+    return page ? start_share(folder, socket_path, NULL, page) : -1;
 }

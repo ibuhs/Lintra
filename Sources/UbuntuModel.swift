@@ -77,6 +77,7 @@ final class UbuntuModel {
     var installing: Bool { diskTask != nil && !deleting }
     var needsDisplayModesUpdate: Bool { activeRelease?.isUbuntu == true && desktopConfigured && !virtualDisplayActive }
     var showsUbuntuDesktopOptions: Bool { activeRelease?.isUbuntu == true }
+    var sharingAvailable: Bool { running && ubuntu_sharing_available() }
     var canRunDesktopSetup: Bool {
         running && desktopBoot && activeRelease?.hasBuiltInInterface == false && desktopSetupAttempt == nil && consoleAtShell
     }
@@ -433,12 +434,16 @@ final class UbuntuModel {
         let secondary = builtInInterface ? disk.userDataDisk.path
             : FileManager.default.fileExists(atPath: disk.seed.path) ? disk.seed.path : nil
         let usesVirtIOStorage = release == .armbian || builtInInterface
+        let sharingPage = Bundle.main.url(forResource: "GuestSharing", withExtension: "html")
+        let shareDirectory = sharingPage != nil && (try? GuestSharing.prepareFolder()) != nil ? GuestSharing.folder.path : ""
         var message = [CChar](repeating: 0, count: 256)
         let success = secondary.map {
             ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, $0, builtInInterface, GuestDisk.desktopMedia.path,
-                         release == .freebsd, usesVirtIOStorage, builtInInterface, &message, message.count)
+                         release == .freebsd, usesVirtIOStorage, builtInInterface,
+                         shareDirectory, GuestSharing.socket.path, sharingPage?.path ?? "", &message, message.count)
         } ?? ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, nil, false, GuestDisk.desktopMedia.path,
-                          release == .freebsd, usesVirtIOStorage, false, &message, message.count)
+                          release == .freebsd, usesVirtIOStorage, false,
+                          shareDirectory, GuestSharing.socket.path, sharingPage?.path ?? "", &message, message.count)
         if success {
             activeRelease = release
             if release.usesFirstBootWizard || builtInInterface { ubuntu_prefer_virtual_display(true) }
@@ -573,6 +578,23 @@ final class UbuntuModel {
         writeConsole(text)
     }
 
+    func pasteConsoleText(_ text: String) {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard !normalized.unicodeScalars.contains(where: {
+            $0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t"
+        }) else {
+            error = "The clipboard contains terminal control characters."
+            return
+        }
+        if terminal.bracketedPaste {
+            send("\u{1B}[200~" + normalized + "\u{1B}[201~")
+        } else if normalized.contains("\n") || normalized.contains("\t") {
+            error = "Paste one line at a time into this console prompt."
+        } else {
+            send(normalized)
+        }
+    }
+
     @discardableResult
     private func writeConsole(_ text: String) -> Bool {
         let data = Array(text.utf8)
@@ -597,6 +619,7 @@ final class UbuntuModel {
 }
 
 private struct ConsoleBuffer {
+    private(set) var bracketedPaste = false
     private var lines = [String]()
     private var current = [UInt8]()
     private var column = 0
@@ -629,6 +652,8 @@ private struct ConsoleBuffer {
                 if sequence.count == 1 && byte == 0x5b { continue }
                 if sequence.first == 0x5b && byte < 0x40 && sequence.count < 40 { continue }
                 if sequence == [0x5b, 0x36, 0x6e] { cursorReply = true }
+                if sequence == Array("[?2004h".utf8) { bracketedPaste = true }
+                if sequence == Array("[?2004l".utf8) || sequence == [0x63] { bracketedPaste = false }
                 if sequence == [0x5b, 0x32, 0x4a] {
                     // Firmware and full-screen tools can clear the display. Keep prior lines as scrollback.
                     column = 0

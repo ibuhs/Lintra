@@ -1,30 +1,39 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
 import UIKit
+import CoreTransferable
 
-struct TerminalKeyboardDeck: View {
+struct KeyboardPasteButton: View {
+    let paste: (String) -> Void
+
+    var body: some View {
+        PasteButton(payloadType: ClipboardText.self) { items in
+            if let text = items.first?.value, !text.isEmpty { paste(text) }
+        }
+        .accessibilityLabel("Paste")
+        .accessibilityHint("Pastes text from the iOS clipboard into the guest")
+    }
+
+    private struct ClipboardText: Transferable {
+        let value: String
+
+        static var transferRepresentation: some TransferRepresentation {
+            ProxyRepresentation(importing: { (text: String) in Self(value: text) })
+            ProxyRepresentation(importing: { (url: URL) in Self(value: url.absoluteString) })
+        }
+    }
+}
+
+struct TerminalKeyboardDeck<Clipboard: View>: View {
     let height: CGFloat
     let keyAction: (TerminalKey, TerminalModifiers) -> Void
+    @ViewBuilder let clipboard: () -> Clipboard
     let useSystemKeyboard: () -> Void
     @State private var functionRow = false
 
-    init(height: CGFloat, send: @escaping (String) -> Void,
-         useSystemKeyboard: @escaping () -> Void) {
-        self.init(height: height, keyAction: { key, modifiers in
-            if let text = key.text(for: modifiers) { send(text) }
-        }, useSystemKeyboard: useSystemKeyboard)
-    }
-
-    init(height: CGFloat, keyAction: @escaping (TerminalKey, TerminalModifiers) -> Void,
-         useSystemKeyboard: @escaping () -> Void) {
-        self.height = height
-        self.keyAction = keyAction
-        self.useSystemKeyboard = useSystemKeyboard
-    }
-
     var body: some View {
         VStack(spacing: 6) {
-            TerminalShortcutBar(keyAction: keyAction) {
+            TerminalShortcutBar(keyAction: keyAction, clipboard: clipboard) {
                 Button("Fn") { functionRow.toggle() }
                     .accessibilityLabel("Function keys")
                     .accessibilityAddTraits(functionRow ? .isSelected : [])
@@ -46,14 +55,18 @@ struct TerminalKeyboardDeck: View {
     }
 }
 
-struct TerminalShortcutBar<Function: View, SwitchKeyboard: View, Hide: View>: View {
+struct TerminalShortcutBar<Clipboard: View, Function: View, SwitchKeyboard: View, Hide: View>: View {
     let keyAction: (TerminalKey, TerminalModifiers) -> Void
+    @ViewBuilder let clipboard: () -> Clipboard
     @ViewBuilder let function: () -> Function
     @ViewBuilder let switchKeyboard: () -> SwitchKeyboard
     @ViewBuilder let hide: () -> Hide
 
     var body: some View {
         HStack(spacing: 5) {
+            clipboard()
+                .labelStyle(.iconOnly)
+                .fixedSize(horizontal: true, vertical: false)
             ScrollView(.horizontal) {
                 HStack(spacing: 5) {
                     shortcut("Esc", .escape)
@@ -86,11 +99,14 @@ struct TerminalShortcutBar<Function: View, SwitchKeyboard: View, Hide: View>: Vi
 }
 
 private struct TerminalShortcutStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 8)
             .frame(minWidth: 32, minHeight: 34)
             .background(.white.opacity(configuration.isPressed ? 0.35 : 0.13), in: RoundedRectangle(cornerRadius: 7))
+            .opacity(isEnabled ? 1 : 0.45)
     }
 }
 

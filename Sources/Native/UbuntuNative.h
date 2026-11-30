@@ -16,6 +16,7 @@ bool ubuntu_enable_jit(void);
 const char *ubuntu_jit_status(void);
 bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *secondary, bool secondary_writable,
                   const char *desktop_media, bool firmware_desktop, bool virtio_storage, bool android_guest,
+                  const char *share_dir, const char *share_sock, const char *share_page,
                   char *error, size_t error_size);
 bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size);
 void ubuntu_set_display_layer(void *layer, bool fill);
@@ -23,6 +24,10 @@ void ubuntu_request_display_mode(uint32_t width, uint32_t height);
 bool ubuntu_share_microphone(bool enabled);
 void ubuntu_share_camera(bool enabled);
 bool ubuntu_camera_streaming(void);
+bool ubuntu_sharing_available(void);
+bool ubuntu_sharing_send_text(const char *text);
+/* Free the returned text after reading it. NULL indicates no new guest text. */
+char *ubuntu_sharing_take_text(void);
 void ubuntu_camera_frame(const uint8_t *bytes, uint32_t length);
 bool ubuntu_display_size(uint32_t *width, uint32_t *height);
 void ubuntu_prefer_virtual_display(bool prefer);

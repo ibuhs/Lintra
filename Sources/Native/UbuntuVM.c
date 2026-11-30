@@ -13,6 +13,7 @@ uint64_t ubuntu_app_memory_bytes(void) {
 #if !TARGET_OS_SIMULATOR
 #include "winios_jit.h"
 #include "winvm.h"
+#include "share.h"
 
 #include <os/lock.h>
 #include <limits.h>
@@ -84,6 +85,7 @@ static void poll_console(void) {
 }
 
 static void on_exit(int reason) {
+    hv_share_set_transfer_active(0);
     atomic_store(&last_exit, reason == HV_EXIT_HALT ? 0 : reason);
     atomic_store(&running, false);
 }
@@ -96,6 +98,7 @@ const char *ubuntu_jit_status(void) { return winios_jit_status_text(); }
 
 bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *secondary, bool secondary_writable,
                   const char *desktop_media, bool firmware_desktop, bool virtio_storage, bool android_guest,
+                  const char *share_dir, const char *share_sock, const char *share_page,
                   char *error, size_t error_size) {
     if (atomic_load(&running) || !ubuntu_jit_available()) return false;
     const int cpu_count = android_guest ? 2 : 1;
@@ -112,6 +115,7 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
             .desktop_media = desktop_media, .firmware_desktop = firmware_desktop, .virtio_storage = virtio_storage,
             .touchscreen = android_guest,
             .android_media = android_guest,
+            .share_dir = share_dir, .share_sock = share_sock, .share_page = share_page,
             .ncpus = cpu_count, .ram_mb = GUEST_RAM_MB,
             .jit_bytes = jit.size, .jit_rx = jit.rx_addr, .jit_rw = jit.rw_addr,
             .prealloc_ram = ram_bytes >= ((uint64_t)GUEST_RAM_MB << 20) ? ram : NULL
@@ -148,10 +152,19 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
     if (!android_guest) hv_winvm_request_display_mode(0, 0);
     /* Older guest installs still draw to the firmware framebuffer. */
     hv_winvm_prefer_virtual_display(0);
+    hv_share_set_transfer_active(hv_winvm_share_up());
     atomic_store(&last_exit, 0);
     atomic_store(&running, true);
     hv_winvm_start(1, on_exit);
     return true;
+}
+
+bool ubuntu_sharing_available(void) { return atomic_load(&running) && hv_winvm_share_up(); }
+bool ubuntu_sharing_send_text(const char *text) {
+    return ubuntu_sharing_available() && hv_share_send_text(text);
+}
+char *ubuntu_sharing_take_text(void) {
+    return ubuntu_sharing_available() ? hv_share_take_clipboard() : NULL;
 }
 
 bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size) {
@@ -193,13 +206,17 @@ bool ubuntu_debugger_attached(void) { return false; }
 bool ubuntu_enable_jit(void) { return false; }
 const char *ubuntu_jit_status(void) { return "Run the ARM64 guest on a physical iPhone or iPad."; }
 bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, bool writable,
-                  const char *m, bool usb, bool virtio, bool android, char *e, size_t n) { return false; }
+                  const char *m, bool usb, bool virtio, bool android,
+                  const char *share_dir, const char *share_sock, const char *share_page, char *e, size_t n) { return false; }
 bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size) { return true; }
 void ubuntu_set_display_layer(void *layer, bool fill) {}
 void ubuntu_request_display_mode(uint32_t width, uint32_t height) {}
 bool ubuntu_share_microphone(bool enabled) { return false; }
 void ubuntu_share_camera(bool enabled) {}
 bool ubuntu_camera_streaming(void) { return false; }
+bool ubuntu_sharing_available(void) { return false; }
+bool ubuntu_sharing_send_text(const char *text) { return false; }
+char *ubuntu_sharing_take_text(void) { return NULL; }
 void ubuntu_camera_frame(const uint8_t *bytes, uint32_t length) {}
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return false; }
 void ubuntu_prefer_virtual_display(bool prefer) {}

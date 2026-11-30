@@ -52,6 +52,9 @@ private struct UbuntuHome: View {
     @State private var fileSelection: FileSelection = .pairing
     @State private var importing = false
     @State private var showSettings = false
+    @State private var showSharing = false
+    @State private var launchSharingBrowser = false
+    @State private var openSharingPage = false
     @State private var importingPairing = false
     #if !targetEnvironment(simulator)
     @ObservedObject private var pairing = LocalDevicePairing.shared
@@ -158,10 +161,24 @@ private struct UbuntuHome: View {
                                   openSetupConsole: { openConsole(returnsToDesktop: true) },
                                   openDisplayUpdate: openDisplayUpdate,
                                   openStoreSetup: { openConsole(returnsToDesktop: true, setupOption: .store) },
-                                  openResizeSetup: { openConsole(returnsToDesktop: true, setupOption: .resize) })
+                                  openResizeSetup: { openConsole(returnsToDesktop: true, setupOption: .resize) },
+                                  openSharing: { showSharing = true }, openSharingPage: $openSharingPage)
                 } else {
                     TerminalScreen(model: model, openDesktop: model.desktopBoot && model.running ? openDesktop : nil,
-                                   showsDesktopSetup: returnsToDesktopAfterSetup, setupOption: setupOption)
+                                   showsDesktopSetup: returnsToDesktopAfterSetup, setupOption: setupOption,
+                                   openSharing: { showSharing = true })
+                }
+            }
+            .sheet(isPresented: $showSharing, onDismiss: {
+                guard launchSharingBrowser else { return }
+                launchSharingBrowser = false
+                guard model.running, model.desktopReady else { return }
+                openDesktop()
+                openSharingPage = true
+            }) {
+                GuestSharingScreen(model: model) {
+                    launchSharingBrowser = true
+                    showSharing = false
                 }
             }
             .onChange(of: model.desktopReady) { _, ready in
