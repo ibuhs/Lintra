@@ -35,6 +35,8 @@ targets:
       path: ios/App-Info.plist
       properties:
         CFBundleDisplayName: ubuntuiOS
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         CFBundleURLTypes:
           - CFBundleURLName: ubuntuiOS Developer Connection
@@ -105,6 +107,8 @@ targets:
       path: ios/JITHelper-Info.plist
       properties:
         CFBundleDisplayName: ubuntuiOS JIT Helper
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EXAppExtensionAttributes:
           EXExtensionPointIdentifier: $(UBUNTUIOS_BUNDLE_ID).UbuntuiOSJIT
     settings:
