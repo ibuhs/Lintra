@@ -206,10 +206,12 @@ private struct ConsoleView: UIViewRepresentable {
     }
 }
 
-private final class ConsoleSurface: UIView, UIKeyInput {
-    private let output = UITextView()
+private final class ConsoleSurface: UIView, UIKeyInput, UITextViewDelegate {
+    private let output = UITextView(usingTextLayoutManager: false)
     private var wantsSystemKeyboard = false
     private var lastInputScrollRequest = 0
+    private var followsOutput = true
+    private var updatingViewport = false
     var send: ((String) -> Void)?
     var onPostureChange: ((Bool) -> Void)?
 
@@ -233,6 +235,7 @@ private final class ConsoleSurface: UIView, UIKeyInput {
         output.textColor = UIColor(white: 0.92, alpha: 1)
         output.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         output.accessibilityLabel = "Guest console output"
+        output.delegate = self
         addSubview(output)
 
         if #available(iOS 27.1, *) {
@@ -296,31 +299,70 @@ private final class ConsoleSurface: UIView, UIKeyInput {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard output.frame != bounds else { return }
-        let followOutput = isAtBottom
-        output.frame = bounds
-        if followOutput { scrollToEnd() }
+        updateViewport { output.frame = bounds }
     }
 
     func update(text: String, insets: UIEdgeInsets, inputScrollRequest: Int) {
         let typed = inputScrollRequest != lastInputScrollRequest
         lastInputScrollRequest = inputScrollRequest
-        guard typed || output.text != text || output.textContainerInset != insets else { return }
-        let followOutput = typed || isAtBottom
-        let offset = output.contentOffset
-        output.textContainerInset = insets
-        if output.text != text { output.text = text }
-        if followOutput { scrollToEnd() }
-        else { output.setContentOffset(offset, animated: false) }
+        let textChanged = output.text != text
+        let insetsChanged = output.textContainerInset != insets
+        let returnToPrompt = typed && (!followsOutput || output.contentOffset.y != bottomOffset || output.isDecelerating)
+        guard textChanged || insetsChanged || returnToPrompt else { return }
+
+        updateViewport {
+            if typed {
+                if output.isDecelerating { output.stopScrollingAndZooming() }
+                followsOutput = true
+            }
+            if textChanged { updateTranscript(text) }
+            if insetsChanged { output.textContainerInset = insets }
+        }
     }
 
-    private var isAtBottom: Bool {
-        output.contentOffset.y + output.bounds.height >= output.contentSize.height - 28
+    private func updateTranscript(_ text: String) {
+        let storage = output.textStorage
+        guard storage.length > 0 else {
+            output.text = text
+            return
+        }
+
+        // Guest echo usually changes only the last line. Keep the already
+        // laid-out prefix and edit at Unicode scalar boundaries.
+        var sharedLength = 0
+        for (old, new) in zip(storage.string.unicodeScalars, text.unicodeScalars) {
+            guard old == new else { break }
+            sharedLength += old.value > 0xFFFF ? 2 : 1
+        }
+        let range = NSRange(location: sharedLength, length: storage.length - sharedLength)
+        storage.replaceCharacters(in: range, with: (text as NSString).substring(from: sharedLength))
     }
 
-    private func scrollToEnd() {
-        guard let text = output.text, !text.isEmpty else { return }
-        output.scrollRangeToVisible(NSRange(location: (text as NSString).length, length: 0))
-        let bottom = max(0, output.contentSize.height - output.bounds.height)
-        output.setContentOffset(CGPoint(x: output.contentOffset.x, y: bottom), animated: false)
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !updatingViewport, scrollView.isDragging || scrollView.isDecelerating else { return }
+        followsOutput = isNearBottom
+    }
+
+    private var isNearBottom: Bool { bottomOffset - output.contentOffset.y <= 28 }
+
+    private var bottomOffset: CGFloat {
+        max(0, output.contentSize.height - output.bounds.height)
+    }
+
+    private func updateViewport(_ update: () -> Void) {
+        let previousOffset = output.contentOffset
+        updatingViewport = true
+        defer { updatingViewport = false }
+        UIView.performWithoutAnimation {
+            update()
+            guard !output.bounds.isEmpty else { return }
+            // Resolve line wrapping before moving to the bottom. Scrolling to a
+            // character would also move the view before its final height is known.
+            output.layoutManager.ensureLayout(for: output.textContainer)
+            output.layoutIfNeeded()
+            let y = followsOutput ? bottomOffset : min(previousOffset.y, bottomOffset)
+            let target = CGPoint(x: previousOffset.x, y: y)
+            if output.contentOffset != target { output.setContentOffset(target, animated: false) }
+        }
     }
 }
