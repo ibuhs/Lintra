@@ -11,6 +11,17 @@ settings:
     CURRENT_PROJECT_VERSION: '4'
     CODE_SIGN_STYLE: Automatic
 
+schemes:
+  ubuntuiOS:
+    build:
+      targets:
+        ubuntuiOS: all
+    run:
+      config: Debug
+      debugEnabled: false
+      environmentVariables:
+        UBUNTUIOS_XCODE_RUN: '1'
+
 targets:
   ubuntuiOS:
     platform: iOS

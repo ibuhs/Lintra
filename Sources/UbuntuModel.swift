@@ -27,6 +27,12 @@ final class UbuntuModel {
     private var observing = false
     private var triedSavedPairing = false
 
+    #if !targetEnvironment(simulator)
+    private var hasXcodeDebugger: Bool {
+        ProcessInfo.processInfo.environment["UBUNTUIOS_XCODE_RUN"] == "1" && ubuntu_debugger_attached()
+    }
+    #endif
+
     var busy: Bool {
         #if targetEnvironment(simulator)
         return diskTask != nil || jitTask != nil
@@ -153,7 +159,7 @@ final class UbuntuModel {
 
     func enableSavedPairingIfActive() {
         #if !targetEnvironment(simulator)
-        guard hasPairing, !triedSavedPairing,
+        guard hasPairing, !triedSavedPairing, !hasXcodeDebugger,
               UIApplication.shared.applicationState == .active else { return }
         enableJIT()
         #endif
@@ -164,6 +170,10 @@ final class UbuntuModel {
         #if targetEnvironment(simulator)
         error = String(cString: ubuntu_jit_status())
         #else
+        guard !hasXcodeDebugger else {
+            error = "To enable JIT, turn off Debug executable in the Xcode Run scheme and launch Ubuntu iOS again."
+            return
+        }
         triedSavedPairing = hasPairing
         LocalDevicePairing.shared.clearStatus()
         activity = "Connecting to this device…"

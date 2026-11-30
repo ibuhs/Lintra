@@ -89,6 +89,8 @@ UBUNTUIOS_TEAM=YOUR_TEAM_ID UBUNTUIOS_BUNDLE_ID=your.bundle.id ./scripts/build.s
 
 The script produces an unsigned Xcode build when a team ID is omitted. Keep the bundled ExtensionKit JIT helper when signing.
 
+For an Xcode install, open `ubuntuiOSLocal.xcodeproj` for the built-in VPN or `ubuntuiOS.xcodeproj` for the external VPN. Select the `ubuntuiOS` scheme and your device, then press **⌘R**. The shared Run scheme leaves **Debug executable** off so **Enable JIT** can use the app's developer connection. Keep that setting off when starting Ubuntu.
+
 ### Verify the engine and keyboard
 
 ```sh
