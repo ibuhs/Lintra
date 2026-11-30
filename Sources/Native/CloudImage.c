@@ -151,52 +151,165 @@ int ubuntu_expand_image(const char *source, const char *destination, uint64_t mi
 #include <lzma.h>
 #include <stdio.h>
 
-static int decode_xz(FILE *input, FILE *output, uint64_t minimum_size) {
-    lzma_stream stream = LZMA_STREAM_INIT;
-    if (lzma_stream_decoder(&stream, UINT64_C(128) << 20, LZMA_CONCATENATED) != LZMA_OK) {
-        return ENOMEM;
+typedef struct XzInput {
+    FILE *file;
+    lzma_stream stream;
+    uint8_t buffer[65536];
+    bool ended;
+} XzInput;
+
+static int read_xz(XzInput *input, void *bytes, size_t size, size_t *length) {
+    lzma_stream *stream = &input->stream;
+    stream->next_out = bytes;
+    stream->avail_out = size;
+    while (!input->ended && stream->avail_out) {
+        if (!stream->avail_in && !feof(input->file)) {
+            stream->next_in = input->buffer;
+            stream->avail_in = fread(input->buffer, 1, sizeof input->buffer, input->file);
+            if (ferror(input->file)) return EIO;
+        }
+        lzma_ret status = lzma_code(stream, feof(input->file) ? LZMA_FINISH : LZMA_RUN);
+        if (status != LZMA_OK && status != LZMA_STREAM_END)
+            return status == LZMA_MEM_ERROR || status == LZMA_MEMLIMIT_ERROR ? ENOMEM : EINVAL;
+        if (stream->total_out > MAX_DISK_SIZE) return EFBIG;
+        input->ended = status == LZMA_STREAM_END;
     }
-    uint8_t in[65536], out[65536];
-    lzma_action action = LZMA_RUN;
-    int error = 0;
-    while (!error) {
-        if (stream.avail_in == 0 && action == LZMA_RUN) {
-            stream.next_in = in;
-            stream.avail_in = fread(in, 1, sizeof in, input);
-            if (ferror(input)) {
-                error = EIO;
+    *length = size - stream->avail_out;
+    return 0;
+}
+
+static int read_xz_exact(XzInput *input, void *bytes, size_t length) {
+    size_t actual;
+    int error = read_xz(input, bytes, length, &actual);
+    return error ? error : actual == length ? 0 : EINVAL;
+}
+
+static int decode_raw_xz(XzInput *input, FILE *output, uint64_t minimum_size) {
+    uint8_t out[65536];
+    while (!input->ended) {
+        size_t length;
+        int error = read_xz(input, out, sizeof out, &length);
+        if (error) return error;
+        if (is_zero_block(out, length)) {
+            if (length && fseeko(output, (off_t)length, SEEK_CUR) != 0) return errno;
+        } else if (fwrite(out, 1, length, output) != length) {
+            return errno ? errno : EIO;
+        }
+    }
+    uint64_t size = input->stream.total_out > minimum_size ? input->stream.total_out : minimum_size;
+    if (fflush(output) != 0 || ftruncate(fileno(output), (off_t)size) != 0) return errno;
+    return 0;
+}
+
+/* GNU tar stores small numbers in octal and large positive values in base 256. */
+static bool tar_number(const uint8_t *field, size_t size, uint64_t *value) {
+    uint64_t result = 0;
+    if (field[0] == 0x80) {
+        for (size_t i = 1; i < size; i++) {
+            if (result > (MAX_DISK_SIZE - field[i]) / 256) return false;
+            result = result * 256 + field[i];
+        }
+    } else {
+        size_t i = 0;
+        while (i < size && field[i] == ' ') i++;
+        while (i < size && field[i] >= '0' && field[i] <= '7') {
+            result = result * 8 + (uint64_t)(field[i++] - '0');
+            if (result > MAX_DISK_SIZE) return false;
+        }
+        while (i < size) {
+            if (field[i] != 0 && field[i] != ' ') return false;
+            i++;
+        }
+    }
+    *value = result;
+    return true;
+}
+
+typedef struct SparseExtent {
+    uint64_t offset, length;
+} SparseExtent;
+
+/* The Kali cloud archive contains one old-GNU sparse disk.raw. Copy only its
+   allocated extents and never interpret an archive entry as an output path. */
+static int decode_sparse_tar(XzInput *input, FILE *output, uint64_t unused) {
+    (void)unused;
+    enum { BLOCK_SIZE = 512, MAX_EXTENTS = 65536 };
+    uint8_t block[BLOCK_SIZE], bytes[65536];
+    int error = read_xz_exact(input, block, sizeof block);
+    if (error) return error;
+
+    uint64_t archived_size, disk_size, checksum;
+    unsigned computed = 0;
+    for (size_t i = 0; i < sizeof block; i++) computed += i >= 148 && i < 156 ? ' ' : block[i];
+    if (memcmp(block, "disk.raw", sizeof "disk.raw") || block[156] != 'S' ||
+        memcmp(block + 257, "ustar  ", 7) || !tar_number(block + 148, 8, &checksum) ||
+        checksum != computed || !tar_number(block + 124, 12, &archived_size) ||
+        !tar_number(block + 483, 12, &disk_size) || !archived_size || disk_size < archived_size) return EINVAL;
+
+    SparseExtent *extents = malloc(MAX_EXTENTS * sizeof *extents);
+    if (!extents) return ENOMEM;
+    size_t count = 0;
+    uint64_t end = 0, total = 0;
+    unsigned offset = 386, entries = 4, extensions = 0;
+    for (;;) {
+        for (unsigned i = 0; i < entries; i++, offset += 24) {
+            uint64_t start, length;
+            if (!tar_number(block + offset, 12, &start) || !tar_number(block + offset + 12, 12, &length) ||
+                start > disk_size || length > disk_size - start) {
+                error = EINVAL;
                 break;
             }
-            if (feof(input)) action = LZMA_FINISH;
+            if (!length) continue;
+            if (start < end || length > archived_size - total || count == MAX_EXTENTS) {
+                error = EINVAL;
+                break;
+            }
+            extents[count++] = (SparseExtent){start, length};
+            end = start + length;
+            total += length;
         }
-        stream.next_out = out;
-        stream.avail_out = sizeof out;
-        lzma_ret status = lzma_code(&stream, action);
-        if (status != LZMA_OK && status != LZMA_STREAM_END) {
-            error = status == LZMA_MEM_ERROR || status == LZMA_MEMLIMIT_ERROR ? ENOMEM : EINVAL;
+        if (error || !block[offset]) break;
+        if (block[offset] != 1 || ++extensions > (MAX_EXTENTS + 20) / 21) {
+            error = EINVAL;
             break;
         }
-        if (stream.total_out > MAX_DISK_SIZE) {
-            error = EFBIG;
-            break;
-        }
-        size_t length = sizeof out - stream.avail_out;
-        if (is_zero_block(out, length)) {
-            if (length && fseeko(output, (off_t)length, SEEK_CUR) != 0) error = errno;
-        } else if (fwrite(out, 1, length, output) != length) {
-            error = errno ? errno : EIO;
-        }
-        if (status == LZMA_STREAM_END) break;
+        error = read_xz_exact(input, block, sizeof block);
+        if (error) break;
+        offset = 0;
+        entries = 21;
     }
-    uint64_t size = stream.total_out > minimum_size ? stream.total_out : minimum_size;
-    if (!error && (fflush(output) != 0 || ftruncate(fileno(output), (off_t)size) != 0)) {
-        error = errno;
+    if (!error && total != archived_size) error = EINVAL;
+    /* Size the sparse file before writing extents to avoid allocating gaps. */
+    if (!error && ftruncate(fileno(output), (off_t)disk_size) != 0) error = errno;
+    for (size_t i = 0; i < count && !error; i++) {
+        uint64_t position = extents[i].offset;
+        uint64_t remaining = extents[i].length;
+        while (remaining && !error) {
+            size_t length = remaining < sizeof bytes ? (size_t)remaining : sizeof bytes;
+            error = read_xz_exact(input, bytes, length);
+            if (!error && !is_zero_block(bytes, length) &&
+                pwrite(fileno(output), bytes, length, (off_t)position) != (ssize_t)length) error = errno ? errno : EIO;
+            position += length;
+            remaining -= length;
+        }
     }
-    lzma_end(&stream);
+    free(extents);
+
+    /* Require the tar end markers and consume XZ to its integrity footer. */
+    const uint64_t minimum_padding = (BLOCK_SIZE - archived_size % BLOCK_SIZE) % BLOCK_SIZE + 2 * BLOCK_SIZE;
+    uint64_t padding = 0;
+    while (!error && !input->ended) {
+        size_t length;
+        error = read_xz(input, bytes, sizeof bytes, &length);
+        if (!error && (!is_zero_block(bytes, length) || padding + length > (1u << 20))) error = EINVAL;
+        if (!error) padding += length;
+    }
+    if (!error && padding < minimum_padding) error = EINVAL;
     return error;
 }
 
-int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minimum_size) {
+static int unpack_xz(const char *source, const char *destination, uint64_t minimum_size,
+                     int (*decode)(XzInput *, FILE *, uint64_t)) {
     if (minimum_size > MAX_DISK_SIZE) return EFBIG;
     FILE *input = fopen(source, "rb");
     if (!input) return errno;
@@ -206,14 +319,30 @@ int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minim
         fclose(input);
         return error;
     }
-    int error = decode_xz(input, output, minimum_size);
+    XzInput reader = {.file = input, .stream = LZMA_STREAM_INIT};
+    int error = ENOMEM;
+    if (lzma_stream_decoder(&reader.stream, UINT64_C(128) << 20, LZMA_CONCATENATED) == LZMA_OK) {
+        error = decode(&reader, output, minimum_size);
+        lzma_end(&reader.stream);
+    }
     if (fclose(output) == EOF && !error) error = errno;
     fclose(input);
     if (error) unlink(destination);
     return error;
 }
+
+int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minimum_size) {
+    return unpack_xz(source, destination, minimum_size, decode_raw_xz);
+}
+
+int ubuntu_unpack_sparse_tar_xz(const char *source, const char *destination) {
+    return unpack_xz(source, destination, 0, decode_sparse_tar);
+}
 #else
 int ubuntu_unpack_xz(const char *source, const char *destination, uint64_t minimum_size) {
+    return ENOTSUP;
+}
+int ubuntu_unpack_sparse_tar_xz(const char *source, const char *destination) {
     return ENOTSUP;
 }
 #endif

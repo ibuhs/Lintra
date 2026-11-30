@@ -68,7 +68,6 @@ typedef struct HvCpu {
     uint64_t esr_el1;        /* 0x3b0 */
     uint64_t far_el1;        /* 0x3b8 */
     uint32_t exit_req;       /* 0x3c0: set (by another thread too) to make chained blocks leave */
-    uint32_t el0_cnt;        /* 0x3c4: CNTKCTL_EL1 bits 1..0 (EL0VCTEN, EL0PCTEN), for translated counter reads */
     uint64_t last_stub;      /* 0x3c8: slot of the unchained exit just taken, or 0 */
     uint64_t ijc;            /* 0x3d0: indirect-branch cache, HV_IJC_TABLES tables of {tag, entry} */
     uint64_t ijc_salt[2];    /* 0x3d8: tags are VA ^ salt, [0] for user (EL0) tables, [1] kernel (see hv_ijc_* in mmu.c) */
@@ -186,7 +185,6 @@ typedef struct HvCpu {
 #define HV_CPU_ESR_EL1     0x3b0
 #define HV_CPU_FAR_EL1     0x3b8
 #define HV_CPU_EXIT_REQ    0x3c0
-#define HV_CPU_EL0_CNT     0x3c4
 #define HV_CPU_LAST_STUB   0x3c8
 #define HV_CPU_IJC         0x3d0
 #define HV_CPU_IJC_SALT    0x3d8
@@ -248,7 +246,6 @@ _Static_assert(offsetof(HvCpu, exit_req) == HV_CPU_EXIT_REQ, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, last_stub) == HV_CPU_LAST_STUB, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, ijc_salt) == HV_CPU_IJC_SALT, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, excl_addr) == HV_CPU_EXCL_ADDR, "HvCpu layout");
-_Static_assert(offsetof(HvCpu, el0_cnt) == HV_CPU_EL0_CNT, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, excl_size) == HV_CPU_EXCL_SIZE, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, excl_val) == HV_CPU_EXCL_VAL, "HvCpu layout");
 _Static_assert(offsetof(HvCpu, host_sp) == HV_CPU_HOST_SP, "HvCpu layout");

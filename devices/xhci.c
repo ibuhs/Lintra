@@ -139,6 +139,10 @@ static int xlog(void) {
     return on;
 }
 
+static unsigned port_count(const HvXhci *x) {
+    return x->camera ? 1 : HV_XHCI_PORTS;
+}
+
 static void rd(HvXhci *x, uint64_t pa, void *buf, unsigned len) {
     if (hv_phys_read(x->m, pa, buf, len) != 0) memset(buf, 0, len);
 }
@@ -269,6 +273,7 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
+    if (x->camera) return hv_usb_camera_control(x->camera, &sl->configured, setup, out, (unsigned)max);
 
     const uint8_t *src = NULL;
     int len = 0;
@@ -471,7 +476,65 @@ static int deliver_hid_in(HvXhci *x, int slot, const uint8_t *report, uint32_t r
     return 0;
 }
 
+/* One bulk payload per transfer descriptor. The ring can split a single
+   guest buffer over multiple TRBs at a physical 64 KiB boundary. */
+static int deliver_camera_in(HvXhci *x, int slot) {
+    HvXhciRing *ring = &x->slots[slot].ep[HID_DCI_IN];
+    HvXhciRing end = *ring;
+    uint64_t at = 0;
+    uint32_t trb[4], capacity = 0;
+    for (unsigned count = 0; ; count++) {
+        if (count == 64 || !ring_peek(x, &end, trb, &at)) return 0;
+        int type = (trb[3] >> 10) & 0x3f;
+        if (type == TRB_NORMAL) capacity += trb[2] & 0x1ffff;
+        else if (type != TRB_EVENT_DATA && type != TRB_NOOP) return 0;
+        ring_advance(&end);
+        if (!(trb[3] & 16)) break;
+    }
+    uint8_t payload[HV_CAMERA_PAYLOAD];
+    uint32_t total = hv_usb_camera_payload(x->camera, payload, capacity);
+    if (!total) return 0;
+
+    uint32_t done = 0;
+    uint64_t short_at = 0;
+    uint32_t residual = 0;
+    while (ring_peek(x, ring, trb, &at)) {
+        int type = (trb[3] >> 10) & 0x3f;
+        if (type == TRB_NORMAL) {
+            uint32_t want = trb[2] & 0x1ffff;
+            uint32_t len = total - done < want ? total - done : want;
+            if (len) wr(x, (uint64_t)trb[1] << 32 | trb[0], payload + done, len);
+            done += len;
+            if (len < want && !short_at) {
+                short_at = at;
+                residual = want - len;
+            }
+        }
+        ring_advance(ring);
+        if (!(trb[3] & 16)) {
+            if (type == TRB_EVENT_DATA && (trb[3] & 32)) {
+                uint64_t event_data = (uint64_t)trb[1] << 32 | trb[0];
+                transfer_event_ed(x, (int)(trb[2] >> 22), event_data,
+                                  short_at ? CC_SHORT_PACKET : CC_SUCCESS, done, slot, HID_DCI_IN);
+            } else if (short_at) {
+                transfer_event(x, short_at, CC_SHORT_PACKET, residual, slot, HID_DCI_IN);
+            } else if (trb[3] & 32) {
+                transfer_event(x, at, CC_SUCCESS, 0, slot, HID_DCI_IN);
+            }
+            break;
+        }
+    }
+    return 1;
+}
+
 static void run_ep_in(HvXhci *x) {
+    if (x->camera) {
+        int slot = x->camera_slot;
+        if (!slot || !(x->portsc[0] & PORT_PED) || !x->slots[slot].ep_running[HID_DCI_IN] ||
+            !hv_usb_camera_ready(x->camera)) return;
+        for (int n = 0; n < 16 && deliver_camera_in(x, slot); n++) {}
+        return;
+    }
     pthread_mutex_lock(&x->mu);
     /* Port 1: Keyboard */
     if (x->kbd_slot && x->slots[x->kbd_slot].ep_running[HID_DCI_IN]) {
@@ -518,7 +581,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     rd(x, input + 32, slot_ctx, 32);
     rd(x, input + 64, ep0, 32);
     int port = slot_ctx[6]; /* root hub port number (1 or 2) */
-    if (port < 1 || port > HV_XHCI_PORTS) return CC_TRB_ERROR;
+    if (port < 1 || (unsigned)port > port_count(x)) return CC_TRB_ERROR;
 
     uint32_t dw3 = (uint32_t)(bsr ? 1 : 2) << 27 | (uint32_t)(bsr ? 0 : slot);
     memcpy(slot_ctx + 12, &dw3, 4);
@@ -532,7 +595,8 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     x->slots[slot].port = port;
     x->slots[slot].protocol = 1;
     x->slots[slot].idle = 0;
-    if (port == 1) x->kbd_slot = slot;
+    if (x->camera && port == 1) x->camera_slot = slot;
+    else if (port == 1) x->kbd_slot = slot;
     else if (port == 2) x->tab_slot = slot;
     init_ring_from_ctx(x, slot, 1);
     return CC_SUCCESS;
@@ -603,6 +667,10 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
+                if (slot == x->camera_slot) {
+                    x->camera_slot = 0;
+                    hv_usb_camera_reset(x->camera);
+                }
                 memset(&x->slots[slot], 0, sizeof x->slots[slot]);
             }
             break;
@@ -685,6 +753,11 @@ static void run_commands(HvXhci *x) {
 /* ---- ports ---- */
 
 static void ports_connect_init(HvXhci *x) {
+    if (x->camera) {
+        x->portsc[0] = PORT_PP | (atomic_load(&x->camera_connected) ?
+            PORT_CCS | PORT_CSC | ((uint32_t)SPEED_HIGH << PORT_SPEED_SHIFT) | (7u << PORT_PLS_SHIFT) : 0);
+        return;
+    }
     for (int p = 0; p < HV_XHCI_PORTS; p++) {
         x->portsc[p] = PORT_PP | PORT_CCS | PORT_CSC | ((uint32_t)SPEED_FULL << PORT_SPEED_SHIFT) | (7u << PORT_PLS_SHIFT);
     }
@@ -695,7 +768,8 @@ static void port_write(HvXhci *x, int p, uint32_t v) {
     uint32_t s = x->portsc[p];
     s &= ~(v & PORT_CHANGES);
     if (v & PORT_PED) s &= ~PORT_PED;
-    if (v & PORT_PR) {
+    if ((v & PORT_PR) && (s & PORT_CCS)) {
+        if (x->camera) hv_usb_camera_reset(x->camera);
         s = (s & ~(0xfu << PORT_PLS_SHIFT)) | PORT_PED | PORT_PRC;
         x->portsc[p] = s;
         port_event(x, p);
@@ -727,6 +801,8 @@ static void reset(HvXhci *x) {
     memset(x->slots, 0, sizeof x->slots);
     x->kbd_slot = 0;
     x->tab_slot = 0;
+    x->camera_slot = 0;
+    if (x->camera) hv_usb_camera_reset(x->camera);
     ports_connect_init(x);
     update_irq(x);
 }
@@ -744,9 +820,9 @@ static uint64_t bar_read(HvPciDev *d, int bar, uint64_t off, unsigned size) {
     if (bar != 0) return 0;
     uint64_t v = 0;
     if (off < CAPLENGTH) {
-        static const uint32_t cap[8] = {
+        const uint32_t cap[8] = {
             CAPLENGTH | 0x0100u << 16,
-            HV_XHCI_SLOTS | (uint32_t)HV_XHCI_INTRS << 8 | (uint32_t)HV_XHCI_PORTS << 24,
+            HV_XHCI_SLOTS | (uint32_t)HV_XHCI_INTRS << 8 | port_count(x) << 24,
             1u << 4,
             0,
             1u | (uint32_t)(XECP / 4) << 16,
@@ -759,7 +835,8 @@ static uint64_t bar_read(HvPciDev *d, int bar, uint64_t off, unsigned size) {
         if (size == 8 && i + 1 < 8) v |= (uint64_t)cap[i + 1] << 32;
         v >>= 8 * (off & 3);
     } else if (off >= XECP && off < XECP + 16) {
-        static const uint32_t ext[4] = {2u | 0x0200u << 16, 0x20425355u, 1u | (uint32_t)HV_XHCI_PORTS << 8, 0};
+        const uint32_t ext[4] = {2u | 0x0200u << 16, 0x20425355u,
+                                 1u | port_count(x) << 8, 0};
         uint32_t i = (uint32_t)(off - XECP) / 4;
         v = ext[i];
         if (size == 8 && i + 1 < 4) v |= (uint64_t)ext[i + 1] << 32;
@@ -775,7 +852,7 @@ static uint64_t bar_read(HvPciDev *d, int bar, uint64_t off, unsigned size) {
         case 0x34: v = x->dcbaap >> 32; break;
         case 0x38: v = x->config; break;
         }
-    } else if (off >= PORTREGS && off < PORTREGS + 16u * HV_XHCI_PORTS) {
+    } else if (off >= PORTREGS && off < PORTREGS + 16u * port_count(x)) {
         int p = (int)(off - PORTREGS) / 16;
         v = (off - PORTREGS) % 16 == 0 ? x->portsc[p] : 0;
     } else if (off >= RT && off < RT + 0x20 + 32u * HV_XHCI_INTRS) {
@@ -847,7 +924,7 @@ static void bar_write(HvPciDev *d, int bar, uint64_t off, uint64_t v, unsigned s
         case 0x34: set64(&x->dcbaap, r - 0x30, v, size); x->dcbaap &= ~0x3full; break;
         case 0x38: x->config = (uint32_t)v; break;
         }
-    } else if (off >= PORTREGS && off < PORTREGS + 16u * HV_XHCI_PORTS) {
+    } else if (off >= PORTREGS && off < PORTREGS + 16u * port_count(x)) {
         if ((off - PORTREGS) % 16 == 0) port_write(x, (int)(off - PORTREGS) / 16, (uint32_t)v);
     } else if (off >= RT + 0x20 && off < RT + 0x20 + 32u * HV_XHCI_INTRS) {
         struct HvXhciIntr *it = &x->intr[(off - RT - 0x20) / 32];
@@ -983,13 +1060,26 @@ uint16_t hv_key_hid_to_linux(uint8_t usage) {
 }
 
 void hv_xhci_poll(HvXhci *x) {
-    if (!x || (x->rhead == x->rtail && x->thead == x->ttail)) return;
+    if (!x) return;
+    if (x->camera) {
+        unsigned connected = atomic_load(&x->camera_connected);
+        if (connected != ((x->portsc[0] & PORT_CCS) != 0)) {
+            hv_usb_camera_reset(x->camera);
+            x->portsc[0] = PORT_PP | PORT_CSC | (connected ?
+                PORT_CCS | ((uint32_t)SPEED_HIGH << PORT_SPEED_SHIFT) | (7u << PORT_PLS_SHIFT) : 0);
+            port_event(x, 0);
+        }
+        if (!connected || !hv_usb_camera_ready(x->camera)) return;
+    } else if (x->rhead == x->rtail && x->thead == x->ttail) return;
     run_ep_in(x);
 }
 
-HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
+HvXhci *hv_xhci_create_camera(HvMachine *m, HvPcie *bus, HvUsbCamera *camera) {
     HvXhci *x = calloc(1, sizeof *x);
+    if (!x) return NULL;
     x->m = m;
+    x->camera = camera;
+    atomic_init(&x->camera_connected, 0);
     pthread_mutex_init(&x->mu, NULL);
     hv_pci_init(&x->pci, 0x1b36, 0x000d, 0x0c033000u, 0x1af4, 0x1100);
     x->pci.opaque = x;
@@ -1006,4 +1096,8 @@ HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
     }
     reset(x);
     return x;
+}
+
+HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
+    return hv_xhci_create_camera(m, bus, NULL);
 }

@@ -45,6 +45,7 @@ typedef struct HvVirtioBlk {
 } HvVirtioBlk;
 
 HvVirtioBlk *hv_virtio_blk_create(HvMachine *m, HvPcie *bus, HvDisk *disk, int apple_variant);
+void hv_virtio_blk_refresh_disk(HvVirtioBlk *b);
 /* CPU thread: publish finished requests and raise the interrupt. */
 void hv_virtio_blk_poll(HvVirtioBlk *b);
 /* Tests: wait for the worker to finish everything submitted, then publish it. */

@@ -710,7 +710,7 @@ static size_t build_iort(Buf *tabs) {
     return start;
 }
 
-static void build_smbios(HvFwCfg *fw, int ncpus, uint64_t ram_size) {
+static int build_smbios(HvFwCfg *fw, int ncpus, uint64_t ram_size) {
     Buf t = {0};
 
     /* Type 1: System Information (len 27) */
@@ -885,12 +885,13 @@ static void build_smbios(HvFwCfg *fw, int ncpus, uint64_t ram_size) {
     memcpy(anchor + 12, &max_sz, 4);
     anchor[5] = acpi_cksum(anchor, 24);
 
-    hv_fw_cfg_add_file(fw, "etc/smbios/smbios-anchor", anchor, sizeof anchor);
-    hv_fw_cfg_add_file(fw, "etc/smbios/smbios-tables", t.buf, t.len);
+    int ok = hv_fw_cfg_add_file(fw, "etc/smbios/smbios-anchor", anchor, sizeof anchor) >= 0 &&
+             hv_fw_cfg_add_file(fw, "etc/smbios/smbios-tables", t.buf, t.len) >= 0;
     free(t.buf);
+    return ok ? 0 : -1;
 }
 
-void hv_acpi_build_and_register(HvFwCfg *fw, int ncpus, uint64_t ram_size, int spi_msi_base, int spi_msi_count) {
+int hv_acpi_build_and_register(HvFwCfg *fw, int ncpus, uint64_t ram_size, int spi_msi_base, int spi_msi_count) {
     Buf tabs = {0};
     Loader ldr = {0};
 
@@ -968,13 +969,13 @@ void hv_acpi_build_and_register(HvFwCfg *fw, int ncpus, uint64_t ram_size, int s
     loader_add_cksum(&ldr, "etc/acpi/rsdp", 32, 0, 36);
 
     uint32_t boot_fail_wait = 0;
-    hv_fw_cfg_add_file(fw, "etc/acpi/rsdp", rsdp, sizeof rsdp);
-    hv_fw_cfg_add_file(fw, "etc/acpi/tables", tabs.buf, tabs.len);
-    hv_fw_cfg_add_file(fw, "etc/boot-fail-wait", &boot_fail_wait, 4);
-    hv_fw_cfg_add_file(fw, "etc/table-loader", ldr.buf.buf, ldr.buf.len);
-
-    build_smbios(fw, ncpus, ram_size);
+    int ok = hv_fw_cfg_add_file(fw, "etc/acpi/rsdp", rsdp, sizeof rsdp) >= 0 &&
+             hv_fw_cfg_add_file(fw, "etc/acpi/tables", tabs.buf, tabs.len) >= 0 &&
+             hv_fw_cfg_add_file(fw, "etc/boot-fail-wait", &boot_fail_wait, 4) >= 0 &&
+             hv_fw_cfg_add_file(fw, "etc/table-loader", ldr.buf.buf, ldr.buf.len) >= 0 &&
+             build_smbios(fw, ncpus, ram_size) == 0;
 
     free(tabs.buf);
     free(ldr.buf.buf);
+    return ok ? 0 : -1;
 }

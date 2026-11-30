@@ -121,6 +121,7 @@ static void *cmd_file_thread(void *arg) {
         if (!line[0] || line[0] == '#') continue;
 
         double xn = 0, yn = 0;
+        unsigned width = 0, height = 0;
         int code = 0;
         if (sscanf(line, "click %lf %lf", &xn, &yn) == 2) {
             hv_winvm_tablet(xn, yn, 0, 0);
@@ -165,6 +166,8 @@ static void *cmd_file_thread(void *arg) {
         } else if (!strncmp(line, "screenshot ", 11)) {
             int rc = hv_winvm_save_png(line + 11);
             fprintf(stderr, "winvm: screenshot -> %s (rc=%d)\n", line + 11, rc);
+        } else if (sscanf(line, "resolution %u %u", &width, &height) == 2) {
+            hv_winvm_request_display_mode(width, height);
         } else if (!strcmp(line, "cpus")) {
             HvMachine *m = hv_winvm_machine();
             for (int i = 0; i < m->ncpus; i++)
@@ -494,6 +497,8 @@ static void usage(const char *prog) {
             "usage: %s --code <code.fd> --vars <vars.fd> [options]\n"
             "  --disk <img|hvsparse>     Primary NVMe disk image (read/write)\n"
             "  --disk1 <img|dmg>         Secondary/installer NVMe image (read-only)\n"
+            "  --disk1-writable         Allow guest writes to the secondary disk\n"
+            "  --touchscreen            Report direct touch instead of pointer clicks\n"
             "  --desktop-media <iso>    Guest desktop setup disk and VirtIO input\n"
             "  --firmware-desktop               Use the EFI display with USB input\n"
             "  --virtio-storage          Attach guest disks with VirtIO instead of NVMe\n"
@@ -506,6 +511,8 @@ static void usage(const char *prog) {
             "  --screenshot-after <sec>  Save screenshot after N seconds\n"
             "  --timeout <sec>           Auto-stop VM after N seconds\n"
             "  --cmd-file <path>         Tail input commands from file\n"
+            "  --android-media          Attach the LineageOS camera and microphone devices\n"
+            "  --display-mode <WxH>     Set the preferred VirtIO GPU mode\n"
             "  --no-net                  Disable SLIRP networking\n"
             "  --sound                   Enable VirtIO sound output\n"
             "  --stats <sec>             Print JIT statistics every N seconds\n"
@@ -522,6 +529,7 @@ int main(int argc, char **argv) {
 
     int headless = 0;
     int serial = 0;
+    unsigned display_width = 0, display_height = 0;
     TimerArgs targs = {NULL, 0, 0};
     const char *cmd_file = getenv("HV_INPUT_FILE");
     char share_sock_buf[512] = {0};
@@ -533,6 +541,9 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--sound"))    { cfg.enable_sound = 1; continue; }
         if (!strcmp(argv[i], "--firmware-desktop")) { cfg.firmware_desktop = 1; continue; }
         if (!strcmp(argv[i], "--virtio-storage")) { cfg.virtio_storage = 1; continue; }
+        if (!strcmp(argv[i], "--disk1-writable")) { cfg.disk1_writable = 1; continue; }
+        if (!strcmp(argv[i], "--touchscreen")) { cfg.touchscreen = 1; continue; }
+        if (!strcmp(argv[i], "--android-media")) { cfg.android_media = 1; continue; }
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) usage(argv[0]);
         if (i + 1 >= argc) usage(argv[0]);
 
@@ -541,6 +552,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--disk"))         cfg.disk0 = argv[++i];
         else if (!strcmp(argv[i], "--disk1"))        cfg.disk1 = argv[++i];
         else if (!strcmp(argv[i], "--desktop-media")) cfg.desktop_media = argv[++i];
+        else if (!strcmp(argv[i], "--display-mode")) {
+            char trailing;
+            if (sscanf(argv[++i], "%ux%u%c", &display_width, &display_height, &trailing) != 2 ||
+                !hv_fb_display_valid_size(display_width, display_height)) usage(argv[0]);
+        }
         else if (!strcmp(argv[i], "--cpus"))         cfg.ncpus = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ram"))          cfg.ram_mb = strtoull(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--share"))        cfg.share_dir = argv[++i];
@@ -567,6 +583,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "winvm: failed to create VM: %s\n", err);
         return 1;
     }
+    if (display_width) hv_winvm_request_display_mode(display_width, display_height);
 
     if (serial) {
         int flags = fcntl(STDIN_FILENO, F_GETFL);

@@ -13,6 +13,10 @@ case "${1:-}" in
         test "$(head -c 1 "$volume" 2>/dev/null)" = 1
         ;;
     display)
+        if [ "$2" = fbdev ]; then
+            test -c /dev/fb0
+            exit
+        fi
         modprobe virtio_gpu 2>/dev/null || true
         udevadm control --reload-rules
         udevadm trigger --subsystem-match=drm
@@ -34,7 +38,7 @@ case "${1:-}" in
         fi
         if [ -c "$console" ]; then
             {
-                if [ "$2" != scfb ]; then printf '\nLintra virtual display is active.\n'; fi
+                if [ "$2" = kms ] || [ "$2" = wayland ]; then printf '\nLintra virtual display is active.\n'; fi
                 printf '\nLintra desktop is ready.\n'
             } > "$console"
         fi

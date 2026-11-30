@@ -5,6 +5,10 @@ options:
 configFiles:
   Debug: ios/Signing.xcconfig
   Release: ios/Signing.xcconfig
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -34,6 +38,8 @@ targets:
       - path: Resources/henge-jit.js
         buildPhase: resources
       - path: Resources/idevice-LICENSE.txt
+        buildPhase: resources
+      - path: Resources/ZIPFoundation-LICENSE.txt
         buildPhase: resources
       - path: LICENSE
         buildPhase: resources
@@ -67,6 +73,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: Lintra uses your iPhone’s local developer connection to enable on-device ARM64 compilation.
+        NSCameraUsageDescription: Lintra shares your camera with LineageOS when you turn on Share Camera in the session menu.
+        NSMicrophoneUsageDescription: Lintra shares your microphone with LineageOS when you turn on Share Microphone in the session menu.
         NSBonjourServices: [_remotepairing._tcp, _remotepairing-pairable-host._tcp]
         BGTaskSchedulerPermittedIdentifiers: [$(UBUNTUIOS_BUNDLE_ID).pairing]
         UIBackgroundModes: [processing]
@@ -94,6 +102,7 @@ targets:
         SWIFT_INCLUDE_PATHS[sdk=iphoneos*]: $(PROJECT_DIR)/ios/deps/idevice
         OTHER_LDFLAGS[sdk=iphoneos*]: '$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi'
     dependencies:
+      - package: ZIPFoundation
       - target: UbuntuiOSJITHelper
         embed: true
       - framework: ios/deps/StikJIT.xcframework

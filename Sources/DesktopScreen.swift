@@ -2,6 +2,8 @@
 import SwiftUI
 import UIKit
 import QuartzCore
+import AVFoundation
+import CoreImage
 
 struct DesktopScreen: View {
     let model: UbuntuModel
@@ -13,12 +15,14 @@ struct DesktopScreen: View {
     @AppStorage("ShowSessionStats") private var showSessionStats = false
     @AppStorage("FollowDeviceRotation") private var followDeviceRotation = true
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var halfOpen = false
     @State private var keyboardOverride: Keyboard?
     @State private var zoomResetRequest = 0
     @State private var pointer = DesktopPointer()
     @State private var confirmForceStop = false
     @State private var desktopCommandTask: Task<Void, Never>?
+    @State private var media = LineageMedia()
 
     private enum Keyboard { case hidden, deck, system }
 
@@ -45,15 +49,18 @@ struct DesktopScreen: View {
                     : 0
                 let controlsBottom = max(8, docked ? 8 : safe.bottom, overlayHeight + 8, systemKeyboardHeight + 8)
                 let displayHeight = max(1, viewport.size.height - (docked ? dockHeight : 0))
+                let displaySize = CGSize(width: viewport.size.width, height: displayHeight)
+                let isAndroid = model.activeRelease == .lineageOS
+                let androidMode = model.running && isAndroid ? AndroidDisplayMode(viewport: displaySize) : nil
                 let automaticMode = followDeviceRotation && model.displayResizingConfigured &&
                     model.desktopReady && model.running
-                    ? GuestDisplayMode(viewport: CGSize(width: viewport.size.width, height: displayHeight))
+                    ? GuestDisplayMode(viewport: displaySize)
                     : nil
 
                 VStack(spacing: 0) {
                     ZStack(alignment: .bottomTrailing) {
                         DesktopDisplay(systemKeyboard: keyboard == .system, zoomResetRequest: zoomResetRequest,
-                                       pointer: pointer) { folded in
+                                       preservesAspectRatio: isAndroid, pointer: pointer) { folded in
                             if halfOpen != folded {
                                 halfOpen = folded
                                 keyboardOverride = nil
@@ -92,6 +99,13 @@ struct DesktopScreen: View {
                     catch { return }
                     model.requestAutomaticDisplayMode(automaticMode)
                 }
+                .task(id: androidMode) {
+                    guard let androidMode else { return }
+                    do { try await Task.sleep(for: .milliseconds(300)) }
+                    catch { return }
+                    guard model.running, model.activeRelease == .lineageOS else { return }
+                    ubuntu_request_display_mode(androidMode.width, androidMode.height)
+                }
             }
             .ignoresSafeArea()
         }
@@ -99,6 +113,25 @@ struct DesktopScreen: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .onAppear {
+            media.setAvailable(scenePhase == .active && model.running && model.activeRelease == .lineageOS)
+        }
+        .onDisappear { media.setAvailable(false) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { media.setAvailable(false) }
+            if phase == .active { media.setAvailable(model.running && model.activeRelease == .lineageOS) }
+        }
+        .onChange(of: model.running) { _, running in
+            media.setAvailable(scenePhase == .active && running && model.activeRelease == .lineageOS)
+        }
+        .alert("LineageOS Media", isPresented: Binding(
+            get: { media.error != nil },
+            set: { if !$0 { media.error = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(media.error ?? "")
+        }
         .confirmationDialog("Force stop the guest?", isPresented: $confirmForceStop, titleVisibility: .visible) {
             Button("Force Stop", role: .destructive, action: model.forceStop)
         } message: {
@@ -239,11 +272,25 @@ struct DesktopScreen: View {
                         }
                         Button("Install App Store", systemImage: "bag", action: openStoreSetup)
                     }
-                    Button("Desktop Setup", systemImage: "gearshape", action: openSetupConsole)
+                    if model.activeRelease?.hasBuiltInInterface == false {
+                        Button("Desktop Setup", systemImage: "gearshape", action: openSetupConsole)
+                    }
                     Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }
                     Button("Follow Hinge Automatically", systemImage: "laptopcomputer") { keyboardOverride = nil }
                 }
                 if model.running {
+                    if model.activeRelease == .lineageOS {
+                        Button(media.cameraOn ? "Stop Sharing Camera" : "Share Camera",
+                               systemImage: media.cameraOn ? "video.slash" : "video") {
+                            Task { await media.toggleCamera() }
+                        }
+                        .disabled(media.cameraPending)
+                        Button(media.microphoneOn ? "Stop Sharing Microphone" : "Share Microphone",
+                               systemImage: media.microphoneOn ? "mic.slash" : "mic") {
+                            Task { await media.toggleMicrophone() }
+                        }
+                        .disabled(media.microphonePending)
+                    }
                     Divider()
                     Button("Shut Down Guest", systemImage: "power", action: model.shutdown)
                     Button("Force Stop", systemImage: "stop", role: .destructive) { confirmForceStop = true }
@@ -270,18 +317,208 @@ struct DesktopScreen: View {
     }
 }
 
+@MainActor @Observable
+private final class LineageMedia {
+    private let camera = LineageCameraCapture()
+    private var session = 0
+    private var available = false
+    private(set) var cameraOn = false
+    private(set) var microphoneOn = false
+    private(set) var cameraPending = false
+    private(set) var microphonePending = false
+    var error: String?
+
+    func toggleCamera() async {
+        guard available else { return }
+        if cameraOn {
+            stopCamera()
+            return
+        }
+        guard !cameraPending else { return }
+        let current = session
+        cameraPending = true
+        defer { if current == session { cameraPending = false } }
+        let allowed = await AVCaptureDevice.requestAccess(for: .video)
+        guard current == session else { return }
+        guard allowed else {
+            error = "Allow camera access for Lintra in iOS Settings."
+            return
+        }
+        let started = await camera.start()
+        guard current == session else { return }
+        guard started else {
+            error = "Lintra could not open the device camera."
+            return
+        }
+        ubuntu_share_camera(true)
+        cameraOn = true
+    }
+
+    func toggleMicrophone() async {
+        guard available else { return }
+        if microphoneOn {
+            stopMicrophone()
+            return
+        }
+        guard !microphonePending else { return }
+        let current = session
+        microphonePending = true
+        defer { if current == session { microphonePending = false } }
+        let allowed = await AVAudioApplication.requestRecordPermission()
+        guard current == session else { return }
+        guard allowed else {
+            error = "Allow microphone access for Lintra in iOS Settings."
+            return
+        }
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
+            try audio.setActive(true)
+            if ubuntu_share_microphone(true) {
+                microphoneOn = true
+            } else {
+                _ = ubuntu_share_microphone(false)
+                try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+                error = "Lintra could not start the microphone."
+            }
+        } catch {
+            self.error = "Lintra could not start the microphone. \(error.localizedDescription)"
+        }
+    }
+
+    func setAvailable(_ available: Bool) {
+        guard self.available != available else { return }
+        self.available = available
+        guard !available else { return }
+        session += 1
+        if cameraOn || cameraPending { stopCamera() }
+        if microphoneOn { stopMicrophone() }
+        cameraPending = false
+        microphonePending = false
+    }
+
+    private func stopCamera() {
+        ubuntu_share_camera(false)
+        camera.stop()
+        cameraOn = false
+    }
+
+    private func stopMicrophone() {
+        _ = ubuntu_share_microphone(false)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        microphoneOn = false
+    }
+}
+
+private final class LineageCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "app.lintra.camera", qos: .utility)
+    private let capture = AVCaptureSession()
+    private lazy var context = CIContext(options: [.cacheIntermediates: false])
+    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var lastFrame: CFTimeInterval = 0
+
+    func start() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                if self.capture.inputs.isEmpty && !self.configure() {
+                    continuation.resume(returning: false)
+                    return
+                }
+                self.capture.startRunning()
+                continuation.resume(returning: self.capture.isRunning)
+            }
+        }
+    }
+
+    func stop() {
+        queue.async {
+            if self.capture.isRunning { self.capture.stopRunning() }
+        }
+    }
+
+    private func configure() -> Bool {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+        output.setSampleBufferDelegate(self, queue: queue)
+        capture.beginConfiguration()
+        defer { capture.commitConfiguration() }
+        capture.automaticallyConfiguresApplicationAudioSession = false
+        if capture.canSetSessionPreset(.vga640x480) { capture.sessionPreset = .vga640x480 }
+        guard capture.canAddInput(input), capture.canAddOutput(output) else { return false }
+        capture.addInput(input)
+        capture.addOutput(output)
+        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(0) {
+            connection.videoRotationAngle = 0
+        }
+        rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        return true
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        let now = CACurrentMediaTime()
+        guard ubuntu_camera_streaming(), now - lastFrame >= 1.0 / 15.0,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastFrame = now
+        let angle = (rotation?.videoRotationAngleForHorizonLevelCapture ?? 0) - connection.videoRotationAngle
+        let turn = (Int((angle / 90).rounded()) % 4 + 4) % 4
+        let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        let source = CIImage(cvPixelBuffer: buffer).oriented(orientations[turn])
+        let width: CGFloat = 640, height: CGFloat = 480
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        let scale = min(width / source.extent.width, height / source.extent.height)
+        let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let centered = scaled.transformed(by: CGAffineTransform(
+            translationX: canvas.midX - scaled.extent.midX, y: canvas.midY - scaled.extent.midY
+        ))
+        let frame = centered.composited(over: CIImage(color: .black)).cropped(to: canvas)
+        guard let jpeg = context.jpegRepresentation(of: frame, colorSpace: colorSpace,
+                                                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.7]) else { return }
+        jpeg.withUnsafeBytes { bytes in
+            ubuntu_camera_frame(bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count))
+        }
+    }
+}
+
+private struct AndroidDisplayMode: Equatable {
+    // A smaller software-rendered surface keeps Android's per-frame work down.
+    static let maximumEdge: CGFloat = 1024
+    let width: UInt32
+    let height: UInt32
+
+    init?(viewport: CGSize) {
+        let shortEdge = min(viewport.width, viewport.height)
+        let longEdge = max(viewport.width, viewport.height)
+        guard shortEdge > 0, longEdge.isFinite else { return nil }
+        let scale = Self.maximumEdge / longEdge
+        let width = (viewport.width * scale).rounded()
+        let height = (viewport.height * scale).rounded()
+        guard min(width, height) >= 64 else { return nil }
+        self.width = UInt32(width)
+        self.height = UInt32(height)
+    }
+}
+
 private struct DesktopDisplay: UIViewRepresentable {
     let systemKeyboard: Bool
     let zoomResetRequest: Int
+    let preservesAspectRatio: Bool
     let pointer: DesktopPointer
     let onHingeChange: (Bool) -> Void
 
-    func makeUIView(context: Context) -> DesktopSurface { DesktopSurface(pointer: pointer) }
+    func makeUIView(context: Context) -> DesktopSurface {
+        DesktopSurface(pointer: pointer, preservesAspectRatio: preservesAspectRatio)
+    }
 
     func updateUIView(_ view: DesktopSurface, context: Context) {
         view.onHingeChange = onHingeChange
         view.setSystemKeyboardVisible(systemKeyboard)
         view.zoomResetRequest = zoomResetRequest
+        view.preservesAspectRatio = preservesAspectRatio
     }
 }
 
@@ -298,6 +535,13 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
     private lazy var pinchRecognizer = UIPinchGestureRecognizer(target: self, action: #selector(pinchDisplay(_:)))
     private lazy var dragRecognizer = UIPanGestureRecognizer(target: self, action: #selector(dragPointer(_:)))
     var onHingeChange: ((Bool) -> Void)?
+    var preservesAspectRatio: Bool {
+        didSet {
+            guard preservesAspectRatio != oldValue else { return }
+            setNeedsLayout()
+            if window != nil { attachDisplay() }
+        }
+    }
     var zoomResetRequest = 0 {
         didSet {
             guard zoomResetRequest != oldValue else { return }
@@ -314,8 +558,9 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no
 
-    init(pointer: DesktopPointer) {
+    init(pointer: DesktopPointer, preservesAspectRatio: Bool) {
         self.pointer = pointer
+        self.preservesAspectRatio = preservesAspectRatio
         super.init(frame: .zero)
         backgroundColor = .black
         clipsToBounds = true
@@ -360,23 +605,35 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
         if window == nil {
             releaseInput()
             pointer.onTrackpadMove = nil
-            ubuntu_set_display_layer(nil)
+            ubuntu_set_display_layer(nil, false)
         } else {
-            ubuntu_set_display_layer(Unmanaged.passUnretained(metalLayer).toOpaque())
+            attachDisplay()
             pointer.onTrackpadMove = { [weak self] point in
-                guard let self, self.zoom.isMagnified, !self.isPinching else { return }
-                self.zoom.follow(point)
+                guard let self, self.zoom.isMagnified, !self.isPinching,
+                      let image = self.guestFrame(in: self.bounds) else { return }
+                let location = CGPoint(x: image.minX + point.x * image.width,
+                                       y: image.minY + point.y * image.height)
+                self.zoom.follow(DesktopZoom.normalized(location, in: self.bounds))
                 self.applyZoom()
             }
             updateResponder()
         }
     }
 
+    private func attachDisplay() {
+        ubuntu_set_display_layer(Unmanaged.passUnretained(metalLayer).toOpaque(), !preservesAspectRatio)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let scale = traitCollection.displayScale
+        var scale = traitCollection.displayScale
+        let longEdge = max(bounds.width, bounds.height)
+        if preservesAspectRatio, longEdge > 0 {
+            scale = min(scale, AndroidDisplayMode.maximumEdge / longEdge)
+        }
         metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(),
+                                         height: (bounds.height * scale).rounded())
         applyZoom()
     }
 
@@ -491,9 +748,21 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
         endDrag()
     }
 
+    private func guestFrame(in canvas: CGRect) -> CGRect? {
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        guard !canvas.isEmpty, ubuntu_display_size(&width, &height), width > 0, height > 0 else { return nil }
+        guard preservesAspectRatio else { return canvas }
+        let image = AVMakeRect(aspectRatio: CGSize(width: Int(width), height: Int(height)), insideRect: canvas)
+        // Match the presenter's tolerance for rounding the guest mode to whole pixels.
+        if image.width >= canvas.width * 0.997, image.height >= canvas.height * 0.997 { return canvas }
+        return image
+    }
+
     private func position(_ point: CGPoint, clamp: Bool = false) -> CGPoint? {
-        guard ubuntu_display_size(nil, nil), !bounds.isEmpty, clamp || bounds.contains(point) else { return nil }
-        return zoom.normalized(point, in: bounds)
+        guard let image = guestFrame(in: zoom.picture(in: bounds)),
+              clamp || (bounds.contains(point) && image.contains(point)) else { return nil }
+        return DesktopZoom.normalized(point, in: image)
     }
 
     private func endDrag() {
@@ -586,12 +855,15 @@ private final class DesktopSurface: UIView, UIKeyInput, UIGestureRecognizerDeleg
         guard gesture.state == .changed else { return }
         let steps = gesture.translation(in: self).y / 24
         guard abs(steps) >= 1 else { return }
-        pointer.scroll(Int8(max(-127, min(127, steps))), at: position(gesture.location(in: self)))
+        let point = position(gesture.location(in: self))
+        if !preservesAspectRatio || point != nil {
+            pointer.scroll(Int8(max(-127, min(127, steps))), at: point)
+        }
         gesture.setTranslation(.zero, in: self)
     }
 }
 
-// Uses the same viewport-based zoom as Windows iOS. Lintra always fills its canvas.
+// Uses the same viewport-based zoom as Windows iOS.
 private struct DesktopZoom {
     private(set) var scale: CGFloat = 1
     private var origin = CGPoint.zero
@@ -605,15 +877,14 @@ private struct DesktopZoom {
                       width: width, height: height)
     }
 
-    func normalized(_ point: CGPoint, in bounds: CGRect) -> CGPoint {
-        let picture = picture(in: bounds)
+    static func normalized(_ point: CGPoint, in picture: CGRect) -> CGPoint {
         return CGPoint(x: min(1, max(0, (point.x - picture.minX) / picture.width)),
                        y: min(1, max(0, (point.y - picture.minY) / picture.height)))
     }
 
     mutating func magnify(by factor: CGFloat, at point: CGPoint, in bounds: CGRect) {
         guard factor.isFinite, factor > 0, !bounds.isEmpty else { return }
-        let anchor = normalized(point, in: bounds)
+        let anchor = Self.normalized(point, in: picture(in: bounds))
         scale = min(4, max(1, scale * factor))
         setOrigin(x: anchor.x - (point.x - bounds.minX) / (bounds.width * scale),
                   y: anchor.y - (point.y - bounds.minY) / (bounds.height * scale))

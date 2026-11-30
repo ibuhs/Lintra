@@ -21,7 +21,7 @@ typedef struct HvFwCfg {
     uint32_t fixed_len[0x20];
 
     /* File directory (selector 0x0019, files at 0x0020 + i) */
-    uint8_t *dir_blob;
+    uint8_t dir_blob[4 + HV_FW_CFG_MAX_FILES * 64];
     uint32_t dir_len;
     int nfiles;
     struct {
@@ -35,8 +35,11 @@ typedef struct HvFwCfg {
 } HvFwCfg;
 
 HvFwCfg *hv_fw_cfg_create(HvMachine *m, uint64_t pa, uint16_t ncpus);
+void hv_fw_cfg_set_cpus(HvFwCfg *fc, uint16_t ncpus);
 /* Add a read-only named file (copies `data`). */
 int hv_fw_cfg_add_file(HvFwCfg *fc, const char *name, const void *data, uint32_t len);
+/* Swap named read-only files with the replacement, keeping existing selectors. */
+int hv_fw_cfg_swap_files(HvFwCfg *fc, HvFwCfg *replacement);
 /* Add a guest-writable named file (e.g. "etc/ramfb") with a callback fired when DMA writes it. */
 int hv_fw_cfg_add_writable_file(HvFwCfg *fc, const char *name, uint32_t len, HvFwCfgWriteCb cb, void *opaque);
 

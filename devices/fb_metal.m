@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 #import <TargetConditionals.h>
 
+#include <math.h>
 #include <os/lock.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -182,7 +183,8 @@ static uint64_t quick_frame_hash(const uint8_t *px, uint32_t w, uint32_t h, uint
         float dstAspect = (float)(dsize.width / dsize.height);
         float srcAspect = (float)w / (float)h;
         float scale[2] = {1.0f, 1.0f};
-        if (!fillsLayer) {
+        // Fill when the guest mode and viewport differ only by pixel rounding.
+        if (!fillsLayer && fminf(srcAspect, dstAspect) < fmaxf(srcAspect, dstAspect) * 0.997f) {
             if (dstAspect > srcAspect) {
                 scale[0] = srcAspect / dstAspect;
             } else {

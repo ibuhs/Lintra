@@ -44,6 +44,16 @@ enum TerminalKeysTest {
         assert(!GuestUsername.isLoginPrompt("Last login: "))
         assert(!GuestUsername.isLoginPrompt("Press Enter for login: "))
         assert(!GuestUsername.isLoginPrompt("Password:"))
+        assert(GuestUsername.isShellPrompt("kali@kali:~$"))
+        assert(GuestUsername.isShellPrompt("Bkali@kali:~$"))
+        assert(GuestUsername.isShellPrompt("kali@kali:~$   "))
+        assert(GuestUsername.isShellPrompt("└─$"))
+        assert(GuestUsername.isShellPrompt("root@guest:/#"))
+        assert(GuestUsername.isShellPrompt("freebsd% "))
+        assert(!GuestUsername.isShellPrompt("kali login: "))
+        assert(!GuestUsername.isShellPrompt("Password:"))
+        assert(!GuestUsername.isShellPrompt("Unpacking 56%"))
+        assert(!GuestUsername.isShellPrompt("kali@kali:~$ echo \\$"))
         print("Terminal key encoding, guest names, and guest password validation passed.")
     }
 }

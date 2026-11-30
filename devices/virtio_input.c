@@ -29,10 +29,12 @@ static void answer(HvVirtioInput *d) {
     memset(c + 2, 0, 6 + 128);
     uint32_t size = 0;
     int kbd = d->kind == HV_VINPUT_KEYBOARD;
-    int tablet = d->kind == HV_VINPUT_TABLET;
+    int touch = d->kind == HV_VINPUT_TOUCHSCREEN;
+    int absolute = d->kind == HV_VINPUT_TABLET || touch;
     switch (select) {
     case CFG_ID_NAME: {
-        const char *name = kbd ? "HengeVM Keyboard" : tablet ? "HengeVM Tablet" : "HengeVM Mouse";
+        const char *name = kbd ? "HengeVM Keyboard" : touch ? "Lintra Touchscreen"
+            : absolute ? "HengeVM Tablet" : "HengeVM Mouse";
         size = (uint32_t)strlen(name);
         memcpy(data, name, size);
         break;
@@ -44,7 +46,8 @@ static void answer(HvVirtioInput *d) {
     case CFG_ID_DEVIDS: { /* bustype BUS_VIRTUAL, vendor, product, version */
         /* AppleVirtIOInputKeyboard always says vendor Apple (0x5ac) and takes the
            product from here; HV_KBD_PRODUCT tries others (experiment). */
-        uint16_t prod = (uint16_t)(kbd ? (getenv("HV_KBD_PRODUCT") ? atoi(getenv("HV_KBD_PRODUCT")) : 1) : tablet ? 3 : 2);
+        uint16_t prod = (uint16_t)(kbd ? (getenv("HV_KBD_PRODUCT") ? atoi(getenv("HV_KBD_PRODUCT")) : 1)
+                                      : touch ? 4 : absolute ? 3 : 2);
         uint16_t ids[4] = {0x06, 0x0627, prod, 1};
         memcpy(data, ids, sizeof ids);
         size = sizeof ids;
@@ -53,6 +56,9 @@ static void answer(HvVirtioInput *d) {
     case CFG_PROP_BITS:
         if (d->kind == HV_VINPUT_MOUSE) {
             data[0] = 1; /* INPUT_PROP_POINTER */
+            size = 1;
+        } else if (touch) {
+            data[0] = 2; /* INPUT_PROP_DIRECT */
             size = 1;
         }
         break;
@@ -63,27 +69,30 @@ static void answer(HvVirtioInput *d) {
         } else if (kbd && subsel == EV_REP) {
             data[0] = 3; /* REP_DELAY and REP_PERIOD */
             size = 1;
+        } else if (touch && subsel == HV_EV_KEY) {
+            set_bit(data, HV_BTN_TOUCH);
+            size = HV_BTN_TOUCH / 8 + 1;
         } else if (!kbd && subsel == HV_EV_KEY) {
             set_bit(data, HV_BTN_LEFT);
             set_bit(data, HV_BTN_RIGHT);
             set_bit(data, HV_BTN_MIDDLE);
             size = HV_BTN_MIDDLE / 8 + 1;
-        } else if (!kbd && subsel == HV_EV_REL) {
-            if (!tablet) {
+        } else if (!kbd && !touch && subsel == HV_EV_REL) {
+            if (!absolute) {
                 set_bit(data, HV_REL_X);
                 set_bit(data, HV_REL_Y);
                 set_bit(data, HV_REL_HWHEEL);
             }
             set_bit(data, HV_REL_WHEEL);
             size = 2;
-        } else if (tablet && subsel == HV_EV_ABS) {
+        } else if (absolute && subsel == HV_EV_ABS) {
             set_bit(data, HV_ABS_X);
             set_bit(data, HV_ABS_Y);
             size = 1;
         }
         break;
     case CFG_ABS_INFO:
-        if (tablet && (subsel == HV_ABS_X || subsel == HV_ABS_Y)) {
+        if (absolute && (subsel == HV_ABS_X || subsel == HV_ABS_Y)) {
             const uint32_t bounds[5] = {0, HV_TABLET_MAX, 0, 0, 0};
             memcpy(data, bounds, sizeof bounds);
             size = sizeof bounds;
@@ -95,6 +104,17 @@ static void answer(HvVirtioInput *d) {
     c[2] = (uint8_t)size;
     if (getenv("HV_INPUT_LOG")) /* debugging: what the guest driver asks */
         fprintf(stderr, "virtio-input %s: select %#x subsel %u -> size %u\n", kbd ? "keyboard" : "mouse", select, subsel, size);
+}
+
+void hv_virtio_input_set_touchscreen(HvVirtioInput *d, int enabled) {
+    if (!d) return;
+    int kind = enabled ? HV_VINPUT_TOUCHSCREEN : HV_VINPUT_TABLET;
+    if (d->kind == kind) return;
+    pthread_mutex_lock(&d->mu);
+    d->head = d->tail;
+    d->kind = kind;
+    answer(d);
+    pthread_mutex_unlock(&d->mu);
 }
 
 static void config_write(HvVirtio *v, uint32_t off, uint64_t val, unsigned size) {

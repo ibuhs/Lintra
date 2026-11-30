@@ -94,9 +94,11 @@ bool ubuntu_debugger_attached(void) { return winios_jit_is_debugger_attached(); 
 bool ubuntu_enable_jit(void) { return winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, true); }
 const char *ubuntu_jit_status(void) { return winios_jit_status_text(); }
 
-bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *seed, const char *desktop_media, bool firmware_desktop, bool virtio_storage,
+bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *secondary, bool secondary_writable,
+                  const char *desktop_media, bool firmware_desktop, bool virtio_storage, bool android_guest,
                   char *error, size_t error_size) {
     if (atomic_load(&running) || !ubuntu_jit_available()) return false;
+    const int cpu_count = android_guest ? 2 : 1;
 
     os_unfair_lock_lock(&console_lock);
     input_start = input_length = console_start = console_length = 0;
@@ -106,9 +108,11 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         uint64_t ram_bytes = 0;
         void *ram = winios_jit_guest_ram(&ram_bytes);
         HvWinVmConfig configuration = {
-            .code_fd = firmware, .vars_fd = vars, .disk0 = disk, .disk1 = seed,
+            .code_fd = firmware, .vars_fd = vars, .disk0 = disk, .disk1 = secondary, .disk1_writable = secondary_writable,
             .desktop_media = desktop_media, .firmware_desktop = firmware_desktop, .virtio_storage = virtio_storage,
-            .ncpus = 1, .ram_mb = GUEST_RAM_MB,
+            .touchscreen = android_guest,
+            .android_media = android_guest,
+            .ncpus = cpu_count, .ram_mb = GUEST_RAM_MB,
             .jit_bytes = jit.size, .jit_rx = jit.rx_addr, .jit_rw = jit.rw_addr,
             .prealloc_ram = ram_bytes >= ((uint64_t)GUEST_RAM_MB << 20) ? ram : NULL
         };
@@ -118,18 +122,30 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         poll_devices = board->poll;
         board->poll = poll_console;
         configured = true;
+        strlcpy(active_disk, disk, sizeof active_disk);
     } else {
+        if (hv_winvm_set_cpu_count(cpu_count) != 0) {
+            strlcpy(error, "Cannot configure the guest’s virtual CPUs.", error_size);
+            return false;
+        }
         if (hv_winvm_set_firmware_desktop(firmware_desktop) != 0) {
             strlcpy(error, "Cannot create the virtual USB keyboard and tablet.", error_size);
             return false;
         }
-        if (strcmp(active_disk, disk) != 0 && hv_winvm_replace_storage(vars, disk, seed, error, error_size) != 0)
-            return false;
+        if (strcmp(active_disk, disk) != 0) {
+            if (hv_winvm_replace_storage(vars, disk, secondary, secondary_writable, error, error_size) != 0)
+                return false;
+            strlcpy(active_disk, disk, sizeof active_disk);
+        }
         hv_winvm_set_virtio_storage(virtio_storage);
+        hv_winvm_set_touchscreen(android_guest);
+        if (hv_winvm_set_android_media(android_guest) != 0) {
+            strlcpy(error, "Cannot create the virtual webcam.", error_size);
+            return false;
+        }
         hv_winvm_prepare_restart();
     }
-    strlcpy(active_disk, disk, sizeof active_disk);
-
+    if (!android_guest) hv_winvm_request_display_mode(0, 0);
     /* Older guest installs still draw to the firmware framebuffer. */
     hv_winvm_prefer_virtual_display(0);
     atomic_store(&last_exit, 0);
@@ -138,7 +154,23 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
     return true;
 }
 
-void ubuntu_set_display_layer(void *layer) { hv_winvm_set_display_layer(layer, 1); }
+bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size) {
+    if (strcmp(active_disk, disk) != 0) return true;
+    if (atomic_load(&running)) return false;
+    if (hv_winvm_replace_storage(NULL, NULL, NULL, 0, error, error_size) != 0) return false;
+    active_disk[0] = '\0';
+    os_unfair_lock_lock(&console_lock);
+    input_start = input_length = console_start = console_length = 0;
+    os_unfair_lock_unlock(&console_lock);
+    return true;
+}
+
+void ubuntu_set_display_layer(void *layer, bool fill) { hv_winvm_set_display_layer(layer, fill); }
+void ubuntu_request_display_mode(uint32_t width, uint32_t height) { hv_winvm_request_display_mode(width, height); }
+bool ubuntu_share_microphone(bool enabled) { return hv_winvm_share_microphone(enabled) == 0; }
+void ubuntu_share_camera(bool enabled) { hv_winvm_share_camera(enabled); }
+bool ubuntu_camera_streaming(void) { return hv_winvm_camera_streaming() != 0; }
+void ubuntu_camera_frame(const uint8_t *bytes, uint32_t length) { hv_winvm_camera_frame(bytes, length); }
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return hv_winvm_display_size(width, height) == 0; }
 void ubuntu_prefer_virtual_display(bool prefer) { hv_winvm_prefer_virtual_display(prefer); }
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {
@@ -160,8 +192,15 @@ bool ubuntu_jit_available(void) { return false; }
 bool ubuntu_debugger_attached(void) { return false; }
 bool ubuntu_enable_jit(void) { return false; }
 const char *ubuntu_jit_status(void) { return "Run the ARM64 guest on a physical iPhone or iPad."; }
-bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, const char *m, bool usb, bool virtio, char *e, size_t n) { return false; }
-void ubuntu_set_display_layer(void *layer) {}
+bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, bool writable,
+                  const char *m, bool usb, bool virtio, bool android, char *e, size_t n) { return false; }
+bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size) { return true; }
+void ubuntu_set_display_layer(void *layer, bool fill) {}
+void ubuntu_request_display_mode(uint32_t width, uint32_t height) {}
+bool ubuntu_share_microphone(bool enabled) { return false; }
+void ubuntu_share_camera(bool enabled) {}
+bool ubuntu_camera_streaming(void) { return false; }
+void ubuntu_camera_frame(const uint8_t *bytes, uint32_t length) {}
 bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return false; }
 void ubuntu_prefer_virtual_display(bool prefer) {}
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {}

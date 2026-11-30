@@ -2,8 +2,10 @@
 #define HENGEVM_XHCI_H
 
 #include <pthread.h>
+#include <stdatomic.h>
 
 #include "pcie.h"
+#include "usb_camera.h"
 
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
@@ -23,7 +25,7 @@ typedef struct HvXhciRing {
 typedef struct HvXhciSlot {
     int used;
     int port;         /* 1 = keyboard, 2 = tablet */
-    int configured;
+    uint8_t configured;
     uint8_t protocol; /* 0 = boot, 1 = report */
     uint8_t idle;
     HvXhciRing ep[HV_XHCI_EPS];
@@ -51,6 +53,9 @@ typedef struct HvXhci {
     HvXhciSlot slots[HV_XHCI_SLOTS + 1];
     int kbd_slot;
     int tab_slot;
+    int camera_slot;
+    HvUsbCamera *camera;
+    atomic_bool camera_connected;
 
     pthread_mutex_t mu;
     /* Port 1 keyboard reports (8 bytes each) */
@@ -66,6 +71,7 @@ typedef struct HvXhci {
 } HvXhci;
 
 HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus);
+HvXhci *hv_xhci_create_camera(HvMachine *m, HvPcie *bus, HvUsbCamera *camera);
 /* Any thread: HID usage page 7 key down/up (e.g. 4 = A; 0xe0-0xe7 modifiers). */
 void hv_xhci_key(HvXhci *x, uint8_t usage, int down);
 /* Any thread: Linux input key code down/up. */

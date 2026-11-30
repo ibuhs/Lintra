@@ -8,6 +8,8 @@
 /* Attach CoreAudio playback (RemoteIO / DefaultOutput) + microphone capture (AudioQueueInput)
  * to the guest's Intel HD Audio duplex controller (macOS and iOS). */
 void hv_audio_attach_hda(HvHda *hda);
+void hv_audio_attach_hda_input(HvHda *hda);
+int hv_audio_allow_capture(int enabled);
 void hv_audio_shutdown(void);
 
 /* Legacy virtio-snd attachment retained for compatibility. */

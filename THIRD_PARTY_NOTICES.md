@@ -4,7 +4,17 @@ Lintra includes a modified copy of the WindowsiOS and Henge ARM64 VM sources. Th
 
 Lintra builds the liblzma decoder from [XZ Utils 5.8.4](https://github.com/tukaani-project/xz/releases/tag/v5.8.4). See [XZ Utils licensing](https://github.com/tukaani-project/xz/blob/v5.8.4/COPYING).
 
-The guest catalog uses project artwork to identify each system. See the [Debian open-use logo](https://www.debian.org/logos/), [Fedora brand guidelines](https://docs.fedoraproject.org/en-US/project/brand/), [Alpine Linux](https://www.alpinelinux.org/), [FreeBSD logo](https://www.freebsd.org/logo/), [Armbian](https://armbian.com/), [CentOS](https://www.centos.org/), and [Arch Linux ARM](https://archlinuxarm.org/).
+Lintra uses [ZIPFoundation 0.9.21](https://github.com/weichsel/ZIPFoundation/tree/0.9.21) by Thomas Zoechling to unpack the LineageOS VM download. The [MIT license](Resources/ZIPFoundation-LICENSE.txt) is bundled with the app. The [LineageOS QEMU guest](https://github.com/jqssun/android-lineage-qemu/releases/tag/v2026.11.29) is downloaded from its publisher during setup.
+
+The guest catalog uses project artwork to identify each system. See the [Debian open-use logo](https://www.debian.org/logos/), [Fedora brand guidelines](https://docs.fedoraproject.org/en-US/project/brand/), [Alpine Linux](https://www.alpinelinux.org/), [Armbian](https://armbian.com/), and [CentOS](https://www.centos.org/).
+
+- Fedora uses the [Fedora Design Team’s vector mark](https://forge.fedoraproject.org/design/assets/src/branch/main/past-events/release-parties/F39/Hopin/Event_Banners/SVGs/event_logo_f38_option2.svg).
+- Arch Linux ARM uses the [Arch Linux crystal icon](https://archlinux.org/logos/archlinux-icon-crystal-64.svg).
+- FreeBSD uses Poul-Henning Kamp’s [BSD Daemon rendering](https://www.freebsd.org/art/#bsd-daemon), based on the BSD Daemon copyrighted by Marshall Kirk McKusick. The rendering is distributed under [the Beer-Ware License, Revision 42](https://cgit.freebsd.org/src/plain/share/examples/BSD_daemon/README).
+
+> <phk@FreeBSD.ORG> wrote this file. As long as you retain this notice you can do whatever you want with this stuff. If we meet some day, and you think this stuff is worth it, you can buy me a beer in return. Poul-Henning Kamp
+
+**Kali Linux™** is a trademark of OffSec. The launcher uses the dragon logomark from the [Kali press pack](https://gitlab.com/kalilinux/documentation/press-pack). [Kali trademark policy](https://www.kali.org/docs/policy/trademark/)
 
 The inherited WindowsiOS notices are reproduced below to preserve the original attributions and license text. References to Windows, its drivers, and Windows applications describe the original project.
 

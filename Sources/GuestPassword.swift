@@ -4,6 +4,7 @@ import Foundation
 
 enum GuestUsername {
     static let maximumLength = 20
+    private static let shellPrompt = #/(?:[\w.-]+@[\w.-]+:[^$#%\r\n]*|└─)?[$#%]/#
     private static let systemAccounts: Set<String> = [
         "root", "toor", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp",
         "operator", "proxy", "www", "www-data", "backup", "list", "irc", "nobody", "nogroup",
@@ -31,6 +32,11 @@ enum GuestUsername {
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
                 || $0 == 45 || $0 == 46 || $0 == 95
         }
+    }
+
+    static func isShellPrompt(_ line: Substring) -> Bool {
+        if line.hasSuffix("$ ") || line.hasSuffix("# ") || line.hasSuffix("% ") { return true }
+        return line.trimmingCharacters(in: .whitespaces).wholeMatch(of: shellPrompt) != nil
     }
 }
 

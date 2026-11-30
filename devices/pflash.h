@@ -30,6 +30,7 @@ typedef struct HvPflash {
    If `readonly` is 0 (e.g. pflash1 UEFI NVRAM vars), registers CFI01 MMIO and persists
    writes/erases back to `path`. */
 HvPflash *hv_pflash_create(HvMachine *m, uint64_t pa, const char *path, int readonly);
+/* Pass NULL while the guest is stopped to detach its variables file. */
 int hv_pflash_replace_vars(HvPflash *f, const char *path);
 void hv_pflash_close(HvPflash *f);
 

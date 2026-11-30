@@ -252,7 +252,7 @@ static int write_reg(HvCpu *cpu, uint32_t reg, uint64_t v) {
     case R(3, 0, 13, 0, 4): cpu->tpidr_el1 = v; return 0;
     case R(3, 3, 13, 0, 2): cpu->tpidr_el0 = v; return 0;
     case R(3, 3, 13, 0, 3): cpu->tpidrro_el0 = v; return 0;
-    case R(3, 0, 14, 1, 0): cpu->cntkctl_el1 = v; cpu->el0_cnt = (uint32_t)(v & 3); return 0;
+    case R(3, 0, 14, 1, 0): cpu->cntkctl_el1 = v; return 0;
     case R(2, 0, 0, 2, 2): cpu->mdscr_el1 = v; return 0;
     case R(3, 2, 0, 0, 0): cpu->csselr_el1 = v & 0xf; return 0;
     case R(3, 3, 14, 2, 0): cpu->cntp_cval = counter() + (uint64_t)(int64_t)(int32_t)v; break;

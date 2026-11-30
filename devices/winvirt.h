@@ -79,6 +79,7 @@ typedef struct HvWinVirt {
     HvNvme *nvme0;
     HvNvme *nvme1;
     HvXhci *usb;
+    HvXhci *camera_usb;
     HvVirtioInput *keyboard;
     HvVirtioInput *tablet;
     HvHda *hda;
@@ -93,6 +94,7 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
                       void *prealloc_ram, const char *code_fd_path, const char *vars_fd_path,
                       HvDisk *disk0, HvDisk *disk1, const uint8_t mac[6], int enable_sound);
 void hv_winvirt_reset_cpu(HvWinVirt *b);
+int hv_winvirt_set_cpu_count(HvWinVirt *b, int ncpus);
 void hv_winvirt_power_button(HvWinVirt *b);
 
 #endif

@@ -257,26 +257,30 @@ HvPflash *hv_pflash_create(HvMachine *m, uint64_t pa, const char *path, int read
 }
 
 int hv_pflash_replace_vars(HvPflash *f, const char *path) {
-    if (!f || f->readonly || !path) return -1;
-    int fd = open(path, O_RDWR);
-    if (fd < 0) return -1;
-    struct stat st;
-    if (fstat(fd, &st) != 0 || (uint64_t)st.st_size != f->size) {
-        close(fd);
+    if (!f || f->readonly) return -1;
+    int fd = -1;
+    void *data = NULL;
+    if (path) {
+        fd = open(path, O_RDWR);
+        if (fd < 0) return -1;
+        struct stat st;
+        if (fstat(fd, &st) != 0 || (uint64_t)st.st_size != f->size) {
+            close(fd);
+            return -1;
+        }
+        data = mmap(NULL, (size_t)f->size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+        if (data == MAP_FAILED) {
+            close(fd);
+            return -1;
+        }
+    }
+    if (f->fd >= 0 && fsync(f->fd) != 0) {
+        if (data) munmap(data, (size_t)f->size);
+        if (fd >= 0) close(fd);
         return -1;
     }
-    void *data = mmap(NULL, (size_t)f->size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
-    if (data == MAP_FAILED) {
-        close(fd);
-        return -1;
-    }
-    if (fsync(f->fd) != 0) {
-        munmap(data, (size_t)f->size);
-        close(fd);
-        return -1;
-    }
-    close(f->fd);
-    munmap(f->data, (size_t)f->size);
+    if (f->fd >= 0) close(f->fd);
+    if (f->data) munmap(f->data, (size_t)f->size);
     f->fd = fd;
     f->data = data;
     return 0;

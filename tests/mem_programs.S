@@ -366,6 +366,17 @@ PROGRAM pageend
     stp x4, x5, [x1, #56]
     ldr x12, [x1, #56]
     ldr x13, [x1, #64]
+    // Both RAM pages are in the TLB. Exercise a split between registers,
+    // including writeback, and the fallback when a register itself straddles.
+    str x12, [x1, #64]
+    ldp q0, q1, [x1, #48]
+    stp q1, q0, [x1, #48]
+    add x14, x1, #48
+    ldp q2, q3, [x14], #32
+    stp q3, q2, [x14, #-32]!
+    ldur q4, [x14, #1]
+    add x14, x14, #1
+    ldp q5, q6, [x14]
 END pageend
 
 PROGRAM groups

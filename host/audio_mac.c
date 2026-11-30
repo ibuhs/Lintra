@@ -9,6 +9,7 @@
 #include <AudioToolbox/AudioToolbox.h>
 #include <TargetConditionals.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -103,26 +104,33 @@ static void hda_stop_out(void *opaque) {
 /* ---- HDA Capture (Microphone AudioQueueInput) ---- */
 static AudioQueueRef hda_in_queue;
 static AudioQueueBufferRef hda_in_bufs[IN_NUM_BUFFERS];
-static int hda_in_running;
+static _Atomic(AudioQueueRef) hda_in_active_queue;
+static atomic_bool hda_in_expand_mono;
+static HvHda *hda_in_requested;
 static unsigned hda_in_ch, hda_in_rate;
+static int hda_in_permitted = 1;
 
 static void hda_in_callback(void *opaque, AudioQueueRef aq, AudioQueueBufferRef buf,
                             const AudioTimeStamp *start_time, UInt32 num_packets,
                             const AudioStreamPacketDescription *pkt_desc) {
     (void)start_time, (void)num_packets, (void)pkt_desc;
-    HvHda *hda = (HvHda *)opaque;
-    if (hda && buf && buf->mAudioDataByteSize > 0)
-        hv_hda_push_capture(hda, buf->mAudioData, buf->mAudioDataByteSize);
-
-    pthread_mutex_lock(&audio_mu);
-    if (hda_in_running && aq == hda_in_queue)
-        AudioQueueEnqueueBuffer(aq, buf, 0, NULL);
-    pthread_mutex_unlock(&audio_mu);
+    if (aq != atomic_load(&hda_in_active_queue)) return;
+    if (atomic_load(&hda_in_expand_mono)) {
+        const int16_t *mono = buf->mAudioData;
+        int16_t stereo[IN_BUFFER_FRAMES * 2];
+        UInt32 frames = buf->mAudioDataByteSize / sizeof *mono;
+        if (frames > IN_BUFFER_FRAMES) frames = IN_BUFFER_FRAMES;
+        for (UInt32 i = 0; i < frames; i++) stereo[i * 2] = stereo[i * 2 + 1] = mono[i];
+        hv_hda_push_capture(opaque, stereo, frames * 2 * sizeof *stereo);
+    } else {
+        hv_hda_push_capture(opaque, buf->mAudioData, buf->mAudioDataByteSize);
+    }
+    if (aq == atomic_load(&hda_in_active_queue)) AudioQueueEnqueueBuffer(aq, buf, 0, NULL);
 }
 
 static void dispose_in_locked(void) {
     if (hda_in_queue) {
-        hda_in_running = 0;
+        atomic_store(&hda_in_active_queue, NULL);
         AudioQueueStop(hda_in_queue, true);
         AudioQueueDispose(hda_in_queue, true);
         hda_in_queue = NULL;
@@ -130,30 +138,22 @@ static void dispose_in_locked(void) {
     }
 }
 
-static int hda_start_in(void *opaque, unsigned channels, unsigned rate_hz) {
-    HvHda *hda = (HvHda *)opaque;
-    if (channels < 1 || channels > 2) channels = 2;
-    if (rate_hz < 8000 || rate_hz > 192000) rate_hz = 48000;
-
-    pthread_mutex_lock(&audio_mu);
-    if (hda_in_queue && (channels != hda_in_ch || rate_hz != hda_in_rate))
-        dispose_in_locked();
-
+static int start_in_locked(void) {
+    if (!hda_in_permitted || !hda_in_requested) return 0;
     if (!hda_in_queue) {
         AudioStreamBasicDescription f = {0};
-        f.mSampleRate = (Float64)rate_hz;
+        f.mSampleRate = hda_in_rate;
         f.mFormatID = kAudioFormatLinearPCM;
         f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
-        f.mBytesPerPacket = f.mBytesPerFrame = 2u * channels;
+        f.mBytesPerPacket = f.mBytesPerFrame = 2;
         f.mFramesPerPacket = 1;
-        f.mChannelsPerFrame = channels;
+        f.mChannelsPerFrame = 1; /* built-in microphones can expose a mono route */
         f.mBitsPerChannel = 16;
 
-        OSStatus st = AudioQueueNewInput(&f, hda_in_callback, hda, NULL, NULL, 0, &hda_in_queue);
+        OSStatus st = AudioQueueNewInput(&f, hda_in_callback, hda_in_requested, NULL, NULL, 0, &hda_in_queue);
         if (st != noErr || !hda_in_queue) {
             fprintf(stderr, "winvm: audio: microphone input unavailable (OSStatus=%d)\n", (int)st);
             hda_in_queue = NULL;
-            pthread_mutex_unlock(&audio_mu);
             return -1;
         }
         UInt32 buf_bytes = IN_BUFFER_FRAMES * f.mBytesPerFrame;
@@ -161,36 +161,53 @@ static int hda_start_in(void *opaque, unsigned channels, unsigned rate_hz) {
             if (AudioQueueAllocateBuffer(hda_in_queue, buf_bytes, &hda_in_bufs[i]) == noErr)
                 AudioQueueEnqueueBuffer(hda_in_queue, hda_in_bufs[i], 0, NULL);
         }
-        hda_in_ch = channels;
-        hda_in_rate = rate_hz;
-    }
-
-    if (!hda_in_running) {
-        OSStatus st = AudioQueueStart(hda_in_queue, NULL);
-        if (st == noErr) {
-            hda_in_running = 1;
-        } else {
+        atomic_store(&hda_in_expand_mono, hda_in_ch == 2);
+        atomic_store(&hda_in_active_queue, hda_in_queue);
+        st = AudioQueueStart(hda_in_queue, NULL);
+        if (st != noErr) {
             fprintf(stderr, "winvm: audio: AudioQueueStart(input) returned %d (mic permission pending?)\n", (int)st);
             dispose_in_locked();
+            return -1;
         }
     }
-    int ok = hda_in_running ? 0 : -1;
+    return 0;
+}
+
+static int hda_start_in(void *opaque, unsigned channels, unsigned rate_hz) {
+    channels = channels == 1 ? 1 : 2;
+    if (rate_hz < 8000 || rate_hz > 192000) rate_hz = 48000;
+    pthread_mutex_lock(&audio_mu);
+    if (hda_in_requested != opaque || hda_in_ch != channels || hda_in_rate != rate_hz) dispose_in_locked();
+    hda_in_requested = opaque;
+    hda_in_ch = channels;
+    hda_in_rate = rate_hz;
+    int result = start_in_locked();
     pthread_mutex_unlock(&audio_mu);
-    return ok;
+    return result;
 }
 
 static void hda_stop_in(void *opaque) {
-    (void)opaque;
     pthread_mutex_lock(&audio_mu);
-    if (hda_in_queue && hda_in_running) {
-        hda_in_running = 0;
-        AudioQueueStop(hda_in_queue, true);
-        /* Re-prime buffers so next start is instant */
-        for (int i = 0; i < IN_NUM_BUFFERS; i++) {
-            if (hda_in_bufs[i]) AudioQueueEnqueueBuffer(hda_in_queue, hda_in_bufs[i], 0, NULL);
-        }
-    }
+    dispose_in_locked();
+    hda_in_requested = NULL;
+    hv_hda_discard_capture(opaque);
     pthread_mutex_unlock(&audio_mu);
+}
+
+int hv_audio_allow_capture(int enabled) {
+    pthread_mutex_lock(&audio_mu);
+    hda_in_permitted = enabled;
+    if (!enabled) {
+        dispose_in_locked();
+        hv_hda_discard_capture(hda_in_requested);
+    }
+    int result = start_in_locked();
+    pthread_mutex_unlock(&audio_mu);
+    return result;
+}
+
+void hv_audio_attach_hda_input(HvHda *hda) {
+    if (hda) hda->backend = (HvHdaBackend){.start_in = hda_start_in, .stop_in = hda_stop_in, .opaque = hda};
 }
 
 void hv_audio_attach_hda(HvHda *hda) {
@@ -214,6 +231,8 @@ void hv_audio_shutdown(void) {
         hda_out_running = 0;
     }
     dispose_in_locked();
+    hv_hda_discard_capture(hda_in_requested);
+    hda_in_requested = NULL;
     pthread_mutex_unlock(&audio_mu);
 }
 

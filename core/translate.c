@@ -33,7 +33,7 @@ typedef struct {
     uint8_t cold; /* the instruction is in the cold part */
 } LitFix;
 
-enum { OOL_EXIT, OOL_SLOW, OOL_SYS, OOL_MRS, OOL_GROUP };
+enum { OOL_EXIT, OOL_SLOW, OOL_SYS, OOL_GROUP };
 
 typedef struct {
     uint32_t at;        /* the branch that jumps here */
@@ -46,7 +46,9 @@ typedef struct {
     /* Loads and stores: redo the TLB check exactly (the fast one rejects an
        access in a page's last HV_TLB_ADJ bytes) and go back if it passes. */
     uint8_t recheck, addr, t, u, bytes;
+    uint8_t cross_page_pair, tlb_table;
     uint32_t tag_off;
+    uint32_t access_done; /* split vector pair: where writeback and register restores begin */
     uint64_t site;      /* guest PC of the instruction that branches out of line */
     uint32_t retry;     /* loads and stores: where their translation starts, to run again after a refill */
     uint32_t rflags;    /* hv_tlb_refill's flags for it (0: no refill, straight to the helper) */
@@ -1155,6 +1157,8 @@ static void translate_mem_impl(Emit *e, uint32_t insn, uint64_t pc, int from_exc
                      /* The exact recheck for a page's last 15 bytes costs 6 words in every access's slow path; without it
                         (HV_RECHECK=0, the default) such an access takes the refill, which sends it to the helper. */
                      .recheck = hv_knob[HV_K_RECHECK] && !host_align && op.bytes <= HV_TLB_ADJ + 1, .addr = (uint8_t)addr,
+                     .cross_page_pair = pair && op.vec && op.bytes == 32 && !host_align,
+                     .tlb_table = (uint8_t)el_idx,
                      .t = (uint8_t)T, .u = (uint8_t)U, .bytes = (uint8_t)op.bytes,
                      .tag_off = tlb + (op.store ? 8 : 0), .retry = retry, .rflags = rflags});
     slow = e->nool - 1;
@@ -1232,6 +1236,7 @@ static void translate_mem_impl(Emit *e, uint32_t insn, uint64_t pc, int from_exc
         break;
     }
     put(e, out);
+    if (slow != ~0u) e->ool[slow].access_done = e->n;
 
     if (rmw) {
         if (rs_stolen && op.kind == HV_MEM_CAS) put(e, STR_X(rs, 28, slot_of(op.rs)));
@@ -1508,25 +1513,17 @@ static int translate_msr_inline(Emit *e, uint32_t insn, uint64_t pc) {
     return 0;
 }
 
-/* The guest's counter is the host's mach_absolute_time (CNTVOFF is 0): the
-   counter register the commpage names plus the commpage's offset, read the way
-   libsystem does. EL0 reads check CNTKCTL_EL1's enables and trap through the
-   helper when they are off. */
+/* Firmware and the guest kernel use the host's mach_absolute_time fast path:
+   the counter register the commpage names plus the commpage offset. Guest
+   userspace uses the dispatcher so tight vDSO loops can service guest timers. */
 #define COMMPAGE_TIMEBASE_OFFSET 0xfffffc088ull
 #define COMMPAGE_TIMEBASE_TYPE   0xfffffc090ull
-static int translate_counter(Emit *e, uint32_t insn, uint64_t pc, int physical) {
+static int translate_counter(Emit *e, uint32_t insn) {
     static int type = -1;
     if (type < 0) type = *(volatile uint8_t *)(uintptr_t)COMMPAGE_TIMEBASE_TYPE;
     if (type == 0) return 0; /* the kernel's own path: leave it to the helper */
     int rt = insn & 0x1f;
     if (rt == 31) return 1;
-    if (!(e->flags & HV_BLOCK_EL1)) {
-        put(e, 0xb9400000u | (HV_CPU_EL0_CNT / 4) << 10 | 28 << 5 | 6); /* ldr w6, [x28, #el0_cnt] */
-        put(e, 0x36000000u | (physical ? 0u : 1u) << 19 | 6);         /* tbz w6, #enable, helper (patched) */
-        put_ool(e, (Ool){.kind = OOL_MRS, .pc = pc, .insn = insn});
-    }
-    uint32_t slow = e->nool - 1;
-    int el0 = !(e->flags & HV_BLOCK_EL1);
     int r = is_stolen(rt) ? 15 : rt;
     if (type == 1) put(e, 0xd5033fdfu);                                  /* isb; then CNTVCT_EL0 */
     put(e, (type == 1 ? 0xd53be040u : type == 2 ? 0xd53be0c0u : 0xd53cfac0u) | (uint32_t)r);
@@ -1534,11 +1531,10 @@ static int translate_counter(Emit *e, uint32_t insn, uint64_t pc, int physical) 
     put(e, LDR_X(6, 6, 0));
     put(e, ADD_LSL(r, r, 6, 0));
     if (r != rt) put(e, STR_X(r, 28, slot_of(rt)));
-    if (el0) e->ool[slow].join = e->n;
     return 1;
 }
 
-static int translate_sysreg_inline(Emit *e, uint32_t insn, uint64_t pc) {
+static int translate_sysreg_inline(Emit *e, uint32_t insn) {
     if (((insn >> 19) & 3) == 0) return 0; /* MSR (immediate) */
     int read = (insn >> 21) & 1, rt = insn & 0x1f;
     uint32_t reg = (insn >> 5) & 0xffff;
@@ -1549,8 +1545,8 @@ static int translate_sysreg_inline(Emit *e, uint32_t insn, uint64_t pc) {
     case SR(3, 3, 14, 0, 6): /* CNTVCTSS_EL0 */
     case SR(3, 3, 14, 0, 1): /* CNTPCT_EL0 */
     case SR(3, 3, 14, 0, 5): /* CNTPCTSS_EL0 */
-        if (!read) return 0;
-        return translate_counter(e, insn, pc, reg == SR(3, 3, 14, 0, 1) || reg == SR(3, 3, 14, 0, 5));
+        if (!read || !el1) return 0;
+        return translate_counter(e, insn);
     case SR(3, 3, 9, 13, 0): { /* PMCCNTR_EL0: read on every Windows 11 KiSwapContext */
         if (!read) return 0;
         if (rt == 31) return 1;
@@ -1686,7 +1682,7 @@ static int translate_one(Emit *e, uint32_t insn, uint64_t pc) {
         translate_mem(e, insn, pc);
         return 0;
     case HV_INSN_SYSREG:
-        if (translate_sysreg_inline(e, insn, pc)) return 0;
+        if (translate_sysreg_inline(e, insn)) return 0;
         if (((insn >> 21) & 1) && ((insn >> 19) & 3)) { /* MRS */
             put_helper(e, pc, insn, HV_OP_MRS);
             return 0;
@@ -1854,6 +1850,43 @@ static uint32_t link_site(Emit *e, uint32_t at) {
     return at;
 }
 
+/* When the page boundary falls between the two Q registers, look up each
+   address separately. Guest graphics buffers and stacks can be contiguous
+   virtually while backed by unrelated RAM pages. */
+static void split_vector_pair(Emit *e, const Ool *o) {
+    int addr = o->addr, t = o->t, u = o->u;
+    const int half = 16;
+
+    /* The first tag must permit the access, and exactly one Q register fits. */
+    put(e, LDR_X(u, t, o->tag_off));
+    put(e, SUB_X(u, addr, u));
+    put_add_imm(e, u, u, half - HV_TLB_ADJ - (1ll << HV_TLB_PAGE_BITS));
+    uint32_t first_miss = e->n;
+    put(e, CBNZ_X(u));
+
+    put_add_imm(e, u, addr, half);
+    uint32_t slot = put_tlb_slot(e, t, u, o->tlb_table);
+    put(e, LDR_X(u, t, o->tag_off));
+    put(e, SUB_X(u, addr, u));
+    put_add_imm(e, u, u, half - HV_TLB_ADJ);
+    uint32_t second_miss = e->n;
+    put(e, CBNZ_X(u));
+
+    /* Both pages are permitted RAM. Load or store with their own addends. */
+    put(e, LDR_X(u, t, slot + 24));
+    put_tlb_slot(e, t, addr, o->tlb_table);
+    put(e, LDR_X(t, t, slot + 24));
+    put(e, ADD_LSL(t, addr, t, 0));
+    put(e, ADD_LSL(u, addr, u, 0));
+    uint32_t opcode = 0x3d800000u | (o->insn & (1u << 22)); /* STR or LDR Q, scaled offset */
+    put(e, opcode | (uint32_t)t << 5 | (o->insn & 31));
+    put(e, opcode | 1u << 10 | (uint32_t)u << 5 | ((o->insn >> 10) & 31));
+    put(e, B_OP);
+    plink(e, e->n - 1, 1, o->access_done, 0);
+    if (first_miss < MAX_WORDS) patch_branch(&e->w[first_miss], (int64_t)e->n - first_miss);
+    if (second_miss < MAX_WORDS) patch_branch(&e->w[second_miss], (int64_t)e->n - second_miss);
+}
+
 /* Written in the cold part; everything it branches back to is in the hot one. */
 static void emit_ool(Emit *e) {
     for (uint32_t i = 0; i < e->nool; i++) {
@@ -1875,6 +1908,7 @@ static void emit_ool(Emit *e) {
             put(e, B_OP);
             plink(e, e->n - 1, 1, o->at + 1, 0);
         }
+        if (o->cross_page_pair) split_vector_pair(e, o);
         if (o->kind == OOL_GROUP) {
             unspill(e, o->restore, o->nrestore);
             put(e, B_OP);
@@ -1903,7 +1937,7 @@ static void emit_ool(Emit *e) {
                 e->site[e->nsite - 1].cond_at = site_at;
             }
         } else {
-            put_helper(e, o->pc, o->insn, o->kind == OOL_SYS ? HV_OP_SYS : o->kind == OOL_MRS ? HV_OP_MRS : HV_OP_MEM);
+            put_helper(e, o->pc, o->insn, o->kind == OOL_SYS ? HV_OP_SYS : HV_OP_MEM);
             put(e, B_OP);
             plink(e, e->n - 1, 1, o->join, 0);
         }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		09B7CA7B0AF0E582D7102377 /* Desktop.iso in Resources */ = {isa = PBXBuildFile; fileRef = 403331C4BD0D3F81E6364DD4 /* Desktop.iso */; };
+		0B26484C2205328E55EEAD1D /* ZIPFoundation-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5138EC15BA90A23FFF3178EF /* ZIPFoundation-LICENSE.txt */; };
 		1283535CDD6B4EBE884CF961 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = B9D30AEC6560302F2BE7E1EF /* THIRD_PARTY_NOTICES.md */; };
 		1718B34017F2767FBE21F31A /* winios_jit.c in Sources */ = {isa = PBXBuildFile; fileRef = 61A64E1F0DA64E752BCB5CEC /* winios_jit.c */; };
 		2040E7B2C6D0433C53B0BCCB /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0056B23E2937952B396116BA /* JITService.swift */; };
@@ -44,6 +45,7 @@
 		C8A7F22A56EEAD650F4E8DFD /* StikJIT.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B9018829F35C0FADE7DDE130 /* StikJIT.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CF53614F68DF8371AD39542B /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 9DB59B0AD1AE16A939720976 /* henge-jit.js */; };
 		D610A732153B88B60C0CA371 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E2B890031FF0E2E34182A8D /* AVFoundation.framework */; };
+		D7D75B6788658AF6DC20E572 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 6E7E57DABEAB4C7225C21DBD /* ZIPFoundation */; };
 		DA043102D59276FEB7652222 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 24E7A2E53696B926089431B2 /* AudioToolbox.framework */; };
 		DD52455E6380F545CDF996C5 /* DesktopTrackpad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8520633C5435AD507FA19882 /* DesktopTrackpad.swift */; };
 		E57E6D7DF62CB9E00B8CF1E2 /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = 85A86C1FA8840B579E2F310C /* Seed.iso */; };
@@ -101,6 +103,7 @@
 		3F827962899DAB9C986CDDF6 /* UbuntuVM.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = UbuntuVM.c; sourceTree = "<group>"; };
 		401F1369731FE38F82FD504A /* winios_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = winios_jit.h; sourceTree = "<group>"; };
 		403331C4BD0D3F81E6364DD4 /* Desktop.iso */ = {isa = PBXFileReference; path = Desktop.iso; sourceTree = "<group>"; };
+		5138EC15BA90A23FFF3178EF /* ZIPFoundation-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ZIPFoundation-LICENSE.txt"; sourceTree = "<group>"; };
 		556652EE6BD486B2E92C935C /* ubuntuiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ubuntuiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		578C54879CC853F252F1A03B /* UbuntuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuApp.swift; sourceTree = "<group>"; };
 		5CC051A47CD6632E2A8B7D4C /* CloudImage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CloudImage.c; sourceTree = "<group>"; };
@@ -147,6 +150,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D7D75B6788658AF6DC20E572 /* ZIPFoundation in Frameworks */,
 				586CE04EA0CA54A0E739DAB2 /* Security.framework in Frameworks */,
 				7177BC864E92EC7368764389 /* SystemConfiguration.framework in Frameworks */,
 				A34B96C03A496A7DBA538DC7 /* CFNetwork.framework in Frameworks */,
@@ -260,6 +264,7 @@
 				9DB59B0AD1AE16A939720976 /* henge-jit.js */,
 				2E07492AA4EF2963DF74C049 /* idevice-LICENSE.txt */,
 				85A86C1FA8840B579E2F310C /* Seed.iso */,
+				5138EC15BA90A23FFF3178EF /* ZIPFoundation-LICENSE.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -297,6 +302,7 @@
 			);
 			name = ubuntuiOS;
 			packageProductDependencies = (
+				6E7E57DABEAB4C7225C21DBD /* ZIPFoundation */,
 			);
 			productName = ubuntuiOS;
 			productReference = 556652EE6BD486B2E92C935C /* ubuntuiOS.app */;
@@ -347,6 +353,9 @@
 			);
 			mainGroup = B158DB5525D1EA599764E95D;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C5127402FE1D45B85439CAB6 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A76C2A76905EF131DF787261 /* Products */;
 			projectDirPath = "";
@@ -369,6 +378,7 @@
 				6CAFFA9AAD4865688E360E3E /* LICENSE in Resources */,
 				E57E6D7DF62CB9E00B8CF1E2 /* Seed.iso in Resources */,
 				1283535CDD6B4EBE884CF961 /* THIRD_PARTY_NOTICES.md in Resources */,
+				0B26484C2205328E55EEAD1D /* ZIPFoundation-LICENSE.txt in Resources */,
 				CF53614F68DF8371AD39542B /* henge-jit.js in Resources */,
 				F9CBB9ABCB92A2B41FD325D2 /* idevice-LICENSE.txt in Resources */,
 			);
@@ -695,6 +705,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C5127402FE1D45B85439CAB6 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.9.21;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6E7E57DABEAB4C7225C21DBD /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C5127402FE1D45B85439CAB6 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5B1BF81F815265822FBDA881 /* Project object */;
 }

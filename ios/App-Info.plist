@@ -46,6 +46,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lintra uses your iPhone’s local developer connection to enable on-device ARM64 compilation.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Lintra shares your camera with LineageOS when you turn on Share Camera in the session menu.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lintra shares your microphone with LineageOS when you turn on Share Microphone in the session menu.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>processing</string>

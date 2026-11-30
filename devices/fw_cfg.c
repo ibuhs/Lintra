@@ -25,9 +25,8 @@ static uint32_t bswap32(uint32_t x) { return __builtin_bswap32(x); }
 static uint64_t bswap64(uint64_t x) { return __builtin_bswap64(x); }
 
 static void rebuild_dir(HvFwCfg *fc) {
-    free(fc->dir_blob);
     uint32_t total = 4u + (uint32_t)fc->nfiles * 64u;
-    fc->dir_blob = calloc(1, total);
+    memset(fc->dir_blob, 0, total);
     fc->dir_len = total;
     uint32_t count_be = bswap32((uint32_t)fc->nfiles);
     memcpy(fc->dir_blob, &count_be, 4);
@@ -172,14 +171,39 @@ static void fw_cfg_write(void *opaque, uint64_t off, uint64_t val, unsigned size
 
 int hv_fw_cfg_add_file(HvFwCfg *fc, const char *name, const void *data, uint32_t len) {
     if (fc->nfiles >= HV_FW_CFG_MAX_FILES) return -1;
+    uint8_t *contents = calloc(1, len ? len : 1);
+    if (!contents) return -1;
+    if (len && data) memcpy(contents, data, len);
     int idx = fc->nfiles++;
     memset(&fc->files[idx], 0, sizeof fc->files[idx]);
     strncpy(fc->files[idx].name, name, sizeof(fc->files[idx].name) - 1);
-    fc->files[idx].data = calloc(1, len ? len : 1);
-    if (len && data) memcpy(fc->files[idx].data, data, len);
+    fc->files[idx].data = contents;
     fc->files[idx].len = len;
     rebuild_dir(fc);
     return idx;
+}
+
+int hv_fw_cfg_swap_files(HvFwCfg *fc, HvFwCfg *replacement) {
+    int slots[HV_FW_CFG_MAX_FILES];
+    for (int i = 0; i < replacement->nfiles; i++) {
+        int slot = 0;
+        while (slot < fc->nfiles && strcmp(fc->files[slot].name, replacement->files[i].name) != 0)
+            slot++;
+        if (slot == fc->nfiles || fc->files[slot].writable || replacement->files[i].writable) return -1;
+        slots[i] = slot;
+    }
+    for (int i = 0; i < replacement->nfiles; i++) {
+        int slot = slots[i];
+        uint8_t *old_data = fc->files[slot].data;
+        uint32_t old_len = fc->files[slot].len;
+        fc->files[slot].data = replacement->files[i].data;
+        fc->files[slot].len = replacement->files[i].len;
+        replacement->files[i].data = old_data;
+        replacement->files[i].len = old_len;
+    }
+    rebuild_dir(fc);
+    rebuild_dir(replacement);
+    return 0;
 }
 
 int hv_fw_cfg_add_writable_file(HvFwCfg *fc, const char *name, uint32_t len, HvFwCfgWriteCb cb, void *opaque) {
@@ -191,8 +215,17 @@ int hv_fw_cfg_add_writable_file(HvFwCfg *fc, const char *name, uint32_t len, HvF
     return idx;
 }
 
+void hv_fw_cfg_set_cpus(HvFwCfg *fc, uint16_t ncpus) {
+    /* 0x0005: nb_cpus, 0x000f: max_cpus */
+    memcpy(fc->fixed[0x05], &ncpus, 2);
+    fc->fixed_len[0x05] = 2;
+    memcpy(fc->fixed[0x0f], &ncpus, 2);
+    fc->fixed_len[0x0f] = 2;
+}
+
 HvFwCfg *hv_fw_cfg_create(HvMachine *m, uint64_t pa, uint16_t ncpus) {
     HvFwCfg *fc = calloc(1, sizeof *fc);
+    if (!fc) return NULL;
     fc->m = m;
     /* 0x0000: signature "QEMU" */
     memcpy(fc->fixed[0x00], "QEMU", 4);
@@ -205,11 +238,7 @@ HvFwCfg *hv_fw_cfg_create(HvMachine *m, uint64_t pa, uint16_t ncpus) {
     uint16_t nogfx = 0;
     memcpy(fc->fixed[0x04], &nogfx, 2);
     fc->fixed_len[0x04] = 2;
-    /* 0x0005: nb_cpus, 0x000f: max_cpus */
-    memcpy(fc->fixed[0x05], &ncpus, 2);
-    fc->fixed_len[0x05] = 2;
-    memcpy(fc->fixed[0x0f], &ncpus, 2);
-    fc->fixed_len[0x0f] = 2;
+    hv_fw_cfg_set_cpus(fc, ncpus);
 
     rebuild_dir(fc);
     hv_machine_add_mmio(m, pa, 0x1000, fc, fw_cfg_read, fw_cfg_write, "fw_cfg");

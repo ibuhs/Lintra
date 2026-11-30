@@ -773,13 +773,13 @@ uint32_t hv_hda_pull_playback(HvHda *d, void *dst, uint32_t bytes) {
 
 void hv_hda_push_capture(HvHda *d, const void *src, uint32_t bytes) {
     if (!d || !bytes) return;
-    bytes &= ~3u;
+    bytes &= ~1u;
     uint64_t w = atomic_load_explicit(&d->rx_written, memory_order_relaxed);
     uint64_t c = atomic_load_explicit(&d->rx_consumed, memory_order_acquire);
     uint32_t max_keep = HV_HDA_RING_BYTES / 4u;
     if (w - c + bytes > max_keep) {
         uint64_t drop = (w - c + bytes) - (max_keep / 2u);
-        drop &= ~3ull;
+        drop &= ~1ull;
         atomic_compare_exchange_strong(&d->rx_consumed, &c, c + drop);
     }
     uint32_t off = 0;
@@ -793,13 +793,18 @@ void hv_hda_push_capture(HvHda *d, const void *src, uint32_t bytes) {
     atomic_store_explicit(&d->rx_written, w + bytes, memory_order_release);
 }
 
-static void rx_ring_pull(HvHda *d, uint8_t *dst, uint32_t len, unsigned rate_hz, uint8_t amp_l, uint8_t amp_r) {
+void hv_hda_discard_capture(HvHda *d) {
+    if (d) atomic_store(&d->rx_consumed, atomic_load(&d->rx_written));
+}
+
+static void rx_ring_pull(HvHda *d, uint8_t *dst, uint32_t len, unsigned rate_hz, unsigned channels,
+                         uint8_t amp_l, uint8_t amp_r) {
     int muted = ((amp_l & 0x80u) != 0) && ((amp_r & 0x80u) != 0);
     uint64_t c = atomic_load_explicit(&d->rx_consumed, memory_order_relaxed);
     uint64_t w = atomic_load_explicit(&d->rx_written, memory_order_acquire);
     uint32_t avail = (w > c) ? (uint32_t)(w - c) : 0;
     uint32_t n = avail < len ? avail : len;
-    n &= ~3u;
+    n &= ~1u;
 
     uint32_t off = 0;
     while (off < n) {
@@ -813,14 +818,13 @@ static void rx_ring_pull(HvHda *d, uint8_t *dst, uint32_t len, unsigned rate_hz,
 
     if (n < len) {
         if (mic_test_tone() && !muted) {
-            /* Deterministic 440 Hz stereo sine wave for automated headless mic verification */
+            /* Deterministic 440 Hz sine wave for automated headless mic verification. */
             int16_t *pcm = (int16_t *)(dst + n);
-            uint32_t frames = (len - n) / 4u;
+            uint32_t frames = (len - n) / (2u * channels);
             for (uint32_t f = 0; f < frames; f++) {
                 double ph = 2.0 * 3.14159265358979323846 * 440.0 * (double)(d->rx_frames_total + f) / (double)rate_hz;
                 int16_t v = (int16_t)(sin(ph) * 12000.0);
-                pcm[f * 2] = v;
-                pcm[f * 2 + 1] = v;
+                for (unsigned ch = 0; ch < channels; ch++) pcm[f * channels + ch] = v;
             }
         } else {
             memset(dst + n, 0, len - n);
@@ -913,7 +917,7 @@ void hv_hda_poll(HvHda *d) {
                 d->tx_frames_total += step / frame_bytes;
             } else {
                 /* Input stream (Host Microphone -> Guest ADC) */
-                rx_ring_pull(d, scratch, step, rate_hz, d->adc_amp_l, d->adc_amp_r);
+                rx_ring_pull(d, scratch, step, rate_hz, ch, d->adc_amp_l, d->adc_amp_r);
                 hv_phys_write(d->m, bdl[idx].addr + seg_off, scratch, step);
                 d->rx_frames_total += step / frame_bytes;
             }

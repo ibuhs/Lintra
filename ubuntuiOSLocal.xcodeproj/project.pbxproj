@@ -23,6 +23,7 @@
 		382DC9AFB9AD03B67F385B5E /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = C3FF2E02B2AF132BB049F45E /* libz.tbd */; };
 		3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 81825CF298CF2F6D5C5AD99F /* LICENSE */; };
 		402489957B9294FBCEF1DF84 /* StikJIT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7E1C7807E8C27875BB556CE5 /* StikJIT-LICENSE.txt */; };
+		42AB055A92397C65D9D220E2 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 6D1A95CD5143C437948B8289 /* ZIPFoundation */; };
 		46F195B6306C928DBBE59930 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4CF1E44A5148E9189B8AF8 /* PacketTunnelProvider.swift */; };
 		481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */; };
 		539E84F7B1BB75CB6676BB87 /* SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A6EF977439DB858B3F911DB /* SystemConfiguration.framework */; };
@@ -47,6 +48,7 @@
 		A91BE7D8B998C42981C47B25 /* StikJIT.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 8517B9E10304BAF56B480838 /* StikJIT.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A9C12A52485ADB5D03AEBCB5 /* winios_jit.c in Sources */ = {isa = PBXBuildFile; fileRef = 34EB494F4300A1A328801317 /* winios_jit.c */; };
 		B3C1D048E8332B093C3043CA /* LocalTunnel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */; };
+		BE16571998396DCA197D4EBA /* ZIPFoundation-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = EF2C849B284C7504F85C0043 /* ZIPFoundation-LICENSE.txt */; };
 		CC3D716EA8146B9366E9DDCB /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3405C85821F4AEB00C461419 /* QuartzCore.framework */; };
 		CDBFB238385EB52F9821C190 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8892C027E15D1F6B4F76C166 /* Constants.swift */; };
 		D24CA1E8FCD3E2149FE956E0 /* CFNetwork.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6DFABC845592A53A9B86FB64 /* CFNetwork.framework */; };
@@ -160,6 +162,7 @@
 		D2D2E219C893353035E51A51 /* Desktop.iso */ = {isa = PBXFileReference; path = Desktop.iso; sourceTree = "<group>"; };
 		D9EA5F1978CFA2249729CF76 /* LocalTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTunnel.swift; sourceTree = "<group>"; };
 		E37460949878FF70394EC70D /* DesktopTrackpad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTrackpad.swift; sourceTree = "<group>"; };
+		EF2C849B284C7504F85C0043 /* ZIPFoundation-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ZIPFoundation-LICENSE.txt"; sourceTree = "<group>"; };
 		EFD6DF0E25101883E12A68A7 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		F3AD0BF9DAFA6AE31D6CFC0E /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		FBEB543DB1C3F9474104C45F /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -186,6 +189,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				42AB055A92397C65D9D220E2 /* ZIPFoundation in Frameworks */,
 				8D28CC77AC254EAE4B383FAD /* Security.framework in Frameworks */,
 				539E84F7B1BB75CB6676BB87 /* SystemConfiguration.framework in Frameworks */,
 				D24CA1E8FCD3E2149FE956E0 /* CFNetwork.framework in Frameworks */,
@@ -210,6 +214,7 @@
 				4836504C9E25FAEBE25B937B /* henge-jit.js */,
 				A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */,
 				C0B76AECC211848DAFB4681C /* Seed.iso */,
+				EF2C849B284C7504F85C0043 /* ZIPFoundation-LICENSE.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -353,6 +358,7 @@
 			);
 			name = ubuntuiOS;
 			packageProductDependencies = (
+				6D1A95CD5143C437948B8289 /* ZIPFoundation */,
 			);
 			productName = ubuntuiOS;
 			productReference = 7E3F0ACF443FC076060D0235 /* ubuntuiOS.app */;
@@ -425,6 +431,9 @@
 			);
 			mainGroup = C62CC05EAD01F5C543E0FACE;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				2CDCD3F590F2D194240104E4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C4A800471D2D2FF7D2276AA6 /* Products */;
 			projectDirPath = "";
@@ -456,6 +465,7 @@
 				3B7A05E4FA40FD30F26FC89A /* LICENSE in Resources */,
 				1811B88A490B6FBB6808475B /* Seed.iso in Resources */,
 				481389F8444027D8EF8E9427 /* THIRD_PARTY_NOTICES.md in Resources */,
+				BE16571998396DCA197D4EBA /* ZIPFoundation-LICENSE.txt in Resources */,
 				6FFC6A6016DDC5D649438681 /* henge-jit.js in Resources */,
 				9FACFE1DDF3027459ED91391 /* idevice-LICENSE.txt in Resources */,
 			);
@@ -842,6 +852,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		2CDCD3F590F2D194240104E4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.9.21;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6D1A95CD5143C437948B8289 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2CDCD3F590F2D194240104E4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = F49C8112227FEB7AA646AD75 /* Project object */;
 }

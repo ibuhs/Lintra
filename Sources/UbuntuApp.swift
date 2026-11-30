@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 @main
@@ -16,10 +17,15 @@ struct UbuntuApp: App {
     var body: some Scene {
         WindowGroup {
             UbuntuHome(model: model)
-                .task { await model.observeVM() }
+                .task {
+                    model.enableSavedPairingIfActive()
+                    await model.observeVM()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    model.enableSavedPairingIfActive()
+                }
         }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { model.enableSavedPairingIfActive() }
+        .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.checkpoint() }
         }
     }
@@ -32,6 +38,7 @@ private enum FileSelection {
 private struct UbuntuHome: View {
     @Bindable var model: UbuntuModel
     @State private var installRelease: GuestRelease?
+    @State private var deleteRelease: GuestRelease?
     @State private var accountRelease: GuestRelease?
     @State private var accountConsoleRequested = false
     @State private var sessionPresented = false
@@ -56,25 +63,21 @@ private struct UbuntuHome: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+            Group {
+                #if LINTRA_CLASSIC_HOME
+                classicHome
+                #else
+                GuestCardHome {
                     if let activity = model.activity {
                         activityStatus(activity)
                     }
-                    ForEach(GuestRelease.allCases) { release in
-                        machine(release)
-                    }
-                    if !model.jitReady && !model.installedReleases.isEmpty && !model.running {
-                        Text("Enable JIT in Settings to start a guest.").font(.footnote).foregroundStyle(.secondary)
-                    }
+                } card: { release in
+                    guestCard(release)
+                } footer: {
+                    jitHint
                 }
-                .frame(maxWidth: 610)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 48)
-                .frame(maxWidth: .infinity)
+                #endif
             }
-            .background(Color(.systemBackground))
             .navigationTitle("Lintra")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -203,6 +206,15 @@ private struct UbuntuHome: View {
                 model.error = error.localizedDescription
             }
         }
+        .alert("Delete virtual machine?", isPresented: Binding(
+            get: { deleteRelease != nil },
+            set: { if !$0 { deleteRelease = nil } }
+        ), presenting: deleteRelease) { release in
+            Button("Delete VM", role: .destructive) { model.deleteGuest(release) }
+            Button("Cancel", role: .cancel) {}
+        } message: { release in
+            Text("This permanently deletes \(release.title) and all files saved inside it.")
+        }
         .alert("Lintra", isPresented: Binding(
             get: { model.error != nil },
             set: { if !$0 { model.error = nil } }
@@ -210,6 +222,32 @@ private struct UbuntuHome: View {
             Button("OK", role: .cancel) { model.error = nil }
         } message: {
             Text(model.error ?? "")
+        }
+    }
+
+    private var classicHome: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if let activity = model.activity {
+                    activityStatus(activity)
+                }
+                ForEach(GuestRelease.allCases) { release in
+                    machine(release)
+                }
+                jitHint
+            }
+            .frame(maxWidth: 610)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 48)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(.systemBackground))
+    }
+
+    @ViewBuilder private var jitHint: some View {
+        if !model.jitReady && !model.installedReleases.isEmpty && !model.running {
+            Text("Enable JIT in Settings to start a guest.").font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -228,7 +266,7 @@ private struct UbuntuHome: View {
         VStack(alignment: .leading, spacing: 22) {
             GuestIdentity(release: release)
 
-            if model.installedReleases.contains(release) {
+            if model.installedReleases.contains(release) && !release.hasBuiltInInterface {
                 Button {
                     accountRelease = release
                 } label: {
@@ -252,7 +290,8 @@ private struct UbuntuHome: View {
 
             if model.running && model.activeRelease == release {
                 if model.desktopBoot {
-                    primaryButton("Open \(release.name) Desktop", symbol: "desktopcomputer", action: openDesktop)
+                    primaryButton(release.hasBuiltInInterface ? "Open \(release.name)" : "Open \(release.name) Desktop",
+                                  symbol: "desktopcomputer", action: openDesktop)
                     if model.needsDisplayModesUpdate {
                         primaryButton("Update Display Modes", symbol: "display", action: openDisplayUpdate)
                     }
@@ -268,20 +307,22 @@ private struct UbuntuHome: View {
                     .foregroundStyle(.green)
             } else if model.installedReleases.contains(release) {
                 primaryButton("Start \(release.name)", symbol: "play.fill") {
-                    model.start(release)
-                    if model.running {
-                        if release.usesFirstBootWizard { openDesktop() }
-                        else { openConsole() }
+                    startGuest(release)
+                }
+                .disabled(!model.canStart(release))
+                if !release.hasBuiltInInterface {
+                    primaryButton("Start \(release.name) Desktop", symbol: "desktopcomputer") {
+                        startGuest(release, desktop: true)
                     }
+                    .disabled(!model.canStart(release))
                 }
-                .disabled(!model.canStart(release))
-                primaryButton("Start \(release.name) Desktop", symbol: "desktopcomputer") {
-                    model.start(release, desktop: true)
-                    if model.running { openDesktop() }
-                }
-                .disabled(!model.canStart(release))
             } else {
-                if release.installer != nil {
+                if release.hasBuiltInInterface {
+                    primaryButton("Install \(release.name)", symbol: "arrow.down") {
+                        model.install(release, username: "", password: "")
+                    }
+                    .disabled(model.busy || model.running)
+                } else if release.installer != nil {
                     primaryButton("Install \(release.name)", symbol: "arrow.down") { installRelease = release }
                         .disabled(model.busy || model.running)
                     Button {
@@ -305,6 +346,90 @@ private struct UbuntuHome: View {
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
+    }
+
+    private func guestCard(_ release: GuestRelease) -> some View {
+        let installed = model.installedReleases.contains(release)
+        let running = model.running && model.activeRelease == release
+        let hasFiles = model.hasGuestFiles(release)
+        let canImport = !installed && !release.hasBuiltInInterface && release.installer != nil
+        return GuestCatalogCard(release: release, installed: installed, running: running, hasOptions: hasFiles || canImport) {
+            if installed && !release.hasBuiltInInterface {
+                Button {
+                    accountRelease = release
+                } label: {
+                    Label(model.username(for: release).map { "Console Username (\($0))" } ?? "Set Console Username",
+                          systemImage: "person.crop.circle")
+                }
+                .disabled(model.accountRename != nil && model.activeRelease == release)
+            }
+            if canImport {
+                Button("Import a Prepared Disk", systemImage: "folder") { choose(.disk(release)) }
+                    .disabled(model.busy || model.running)
+            }
+            if running && model.desktopBoot && model.needsDisplayModesUpdate {
+                Button("Update Display Modes", systemImage: "display", action: openDisplayUpdate)
+            }
+            if hasFiles {
+                Button("Delete VM", systemImage: "trash", role: .destructive) { deleteRelease = release }
+                    .disabled(!model.canDelete(release))
+            }
+        } actions: {
+            if running {
+                if release.usesFirstBootWizard || model.desktopBoot {
+                    cardButton(release.hasBuiltInInterface ? "Open" : "Desktop", symbol: "desktopcomputer",
+                               accessibility: "Open \(release.name) Display", action: openDesktop)
+                }
+                if !release.usesFirstBootWizard && !release.hasBuiltInInterface {
+                    cardButton("Console", symbol: "terminal", accessibility: "Open \(release.name) Console",
+                               primary: !model.desktopBoot) { openConsole() }
+                }
+            } else if installed {
+                cardButton("Start", symbol: "play.fill", accessibility: "Start \(release.name)") {
+                    startGuest(release)
+                }
+                .disabled(!model.canStart(release))
+                if !release.hasBuiltInInterface {
+                    cardButton("Desktop", symbol: "desktopcomputer", accessibility: "Start \(release.name) Desktop",
+                               primary: false) { startGuest(release, desktop: true) }
+                        .disabled(!model.canStart(release))
+                }
+            } else if release.hasBuiltInInterface || release.installer != nil {
+                cardButton("Install", symbol: "arrow.down", accessibility: "Install \(release.name)") {
+                    if release.hasBuiltInInterface {
+                        model.install(release, username: "", password: "")
+                    } else {
+                        installRelease = release
+                    }
+                }
+                .disabled(model.busy || model.running)
+            } else {
+                cardButton("Import Disk", symbol: "folder", accessibility: "Import \(release.name) Disk") {
+                    choose(.disk(release))
+                }
+                .disabled(model.busy || model.running)
+            }
+        }
+    }
+
+    private func cardButton(
+        _ title: String, symbol: String, accessibility: String, primary: Bool = true, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+        }
+        .buttonStyle(GuestCardButtonStyle(primary: primary))
+        .accessibilityLabel(accessibility)
+    }
+
+    private func startGuest(_ release: GuestRelease, desktop: Bool = false) {
+        model.start(release, desktop: desktop)
+        guard model.running else { return }
+        if desktop || release.usesFirstBootWizard || model.desktopBoot {
+            openDesktop()
+        } else {
+            openConsole()
+        }
     }
 
     private var developerConnection: some View {
@@ -443,6 +568,353 @@ private struct UbuntuHome: View {
     }
 }
 
+private struct GuestCardHome<Status: View, Card: View, Footer: View>: View {
+    private enum Filter: String, CaseIterable, Identifiable {
+        case all = "All Distros", ubuntu = "Ubuntu", debian = "Debian", fedora = "Fedora"
+
+        var id: Self { self }
+        var release: GuestRelease? {
+            switch self {
+            case .all: nil
+            case .ubuntu: .noble
+            case .debian: .debian
+            case .fedora: .fedora
+            }
+        }
+
+        func includes(_ guest: GuestRelease) -> Bool {
+            switch self {
+            case .all: true
+            case .ubuntu: guest.isUbuntu
+            case .debian, .fedora: guest == release
+            }
+        }
+    }
+
+    @ViewBuilder var status: () -> Status
+    @ViewBuilder var card: (GuestRelease) -> Card
+    @ViewBuilder var footer: () -> Footer
+    @State private var filter = Filter.all
+    @State private var search = ""
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var releases: [GuestRelease] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return GuestRelease.allCases.filter { release in
+            filter.includes(release) && (query.isEmpty || release.title.localizedStandardContains(query))
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Run Linux distros on your devices.")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                if horizontalSizeClass == .regular && !dynamicType.isAccessibilitySize {
+                    HStack(spacing: 14) {
+                        filters
+                        searchField.frame(width: 240)
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        filters
+                        searchField
+                    }
+                }
+                status()
+                if releases.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(releases) { release in
+                            card(release)
+                        }
+                    }
+                }
+                footer()
+            }
+            .frame(maxWidth: 920)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 48)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background {
+            LinearGradient(
+                colors: [Color.indigo.opacity(colorScheme == .dark ? 0.16 : 0.09),
+                         Color(.systemBackground), Color.blue.opacity(colorScheme == .dark ? 0.13 : 0.10)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+        }
+    }
+
+    private var columns: [GridItem] {
+        if dynamicType.isAccessibilitySize {
+            return [GridItem(.flexible(), alignment: .top)]
+        }
+        return [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)]
+    }
+
+    private var filters: some View {
+        let shape = Capsule()
+        return ViewThatFits(in: .horizontal) {
+            filterButtons(horizontalPadding: 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            filterButtons(horizontalPadding: 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal) {
+                filterButtons(horizontalPadding: 6)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .clipShape(shape)
+        .glassEffect(.regular, in: shape)
+    }
+
+    private func filterButtons(horizontalPadding: CGFloat) -> some View {
+        let selectionColor = colorScheme == .dark ? Color.white : Color(white: 0.16)
+        let selectionText = colorScheme == .dark ? Color.black : Color.white
+        return HStack(spacing: 4) {
+            ForEach(Filter.allCases) { option in
+                Button {
+                    filter = option
+                } label: {
+                    HStack(spacing: 7) {
+                        if let icon = option.release?.icon {
+                            Image(icon).resizable().scaledToFit().frame(width: 19, height: 19)
+                                .accessibilityHidden(true)
+                        }
+                        Text(option.rawValue)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, horizontalPadding)
+                    .frame(minHeight: 44)
+                    .foregroundStyle(filter == option ? selectionText : Color.primary)
+                    .background(filter == option ? selectionColor : Color.clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(filter == option ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Search distros", text: $search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !search.isEmpty {
+                Button("Clear Search", systemImage: "xmark.circle.fill") { search = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 32, minHeight: 44)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
+        .glassEffect(.regular, in: Capsule())
+    }
+}
+
+private struct GuestCatalogCard<Options: View, Actions: View>: View {
+    let release: GuestRelease
+    let installed: Bool
+    let running: Bool
+    let hasOptions: Bool
+    @ViewBuilder var options: () -> Options
+    @ViewBuilder var actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 8) {
+                (release.icon.map { Image($0) } ?? Image(systemName: "apps.iphone"))
+                    .renderingMode(release == .debian || release == .kali ? .template : .original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 58, height: 58)
+                    .background {
+                        if release.isUbuntu || release == .fedora {
+                            Circle().fill(.white).frame(width: 49, height: 49)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                if installed {
+                    Label {
+                        Text(running ? "Running" : "Installed")
+                    } icon: {
+                        Image(systemName: "circle.fill").foregroundStyle(.green)
+                    }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.28), in: Capsule())
+                }
+                if hasOptions {
+                    Menu(content: options) {
+                        Label("\(release.name) Options", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            .font(.body.weight(.bold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .tint(.white)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(release.title)
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                if dynamicType.isAccessibilitySize {
+                    descriptionText
+                } else {
+                    descriptionText.lineLimit(2, reservesSpace: true)
+                }
+            }
+            let tagLayout = dynamicType.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            tagLayout { tags }
+            let actionLayout = dynamicType.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            actionLayout { actions() }
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 25)
+            GuestCardBackdrop(hue: hue)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.32)) }
+                .shadow(color: Color(hue: hue, saturation: 0.7, brightness: 0.42).opacity(0.24),
+                        radius: 13, y: 7)
+        }
+    }
+
+    private var descriptionText: some View {
+        Text(description)
+            .font(.subheadline)
+            .foregroundStyle(.white.opacity(0.94))
+    }
+
+    @ViewBuilder private var tags: some View {
+        tag("ARM64", symbol: "cpu")
+        if release.isUbuntu {
+            tag("LTS", symbol: "shield.lefthalf.filled")
+        }
+    }
+
+    private func tag(_ name: String, symbol: String) -> some View {
+        Label(name, systemImage: symbol)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.white.opacity(0.18), in: Capsule())
+    }
+
+    private var hue: Double {
+        switch release {
+        case .noble, .resolute: 0.055
+        case .debian: 0.96
+        case .fedora: 0.59
+        case .alpine: 0.53
+        case .freebsd: 0.99
+        case .armbian: 0.09
+        case .centos: 0.76
+        case .arch: 0.55
+        case .kali: 0.63
+        case .lineageOS: 0.44
+        }
+    }
+
+    private var description: String {
+        switch release {
+        case .noble: "A long-term support release for everyday Linux use."
+        case .resolute: "Ubuntu LTS with a newer desktop and package base."
+        case .debian: "A stable, general-purpose Linux distribution."
+        case .fedora: "A Linux distribution with recent open-source software."
+        case .alpine: "A lightweight Linux system built on musl and BusyBox."
+        case .freebsd: "A Unix-like operating system from the BSD family."
+        case .armbian: "A Debian-based Linux system for ARM devices."
+        case .centos: "A Linux platform tracking upcoming Red Hat Enterprise Linux changes."
+        case .arch: "A rolling-release Linux distribution for ARM devices."
+        case .kali: "Kali’s ARM64 cloud image with an optional Xfce desktop."
+        case .lineageOS: "An Android-based system with a touch interface."
+        }
+    }
+}
+
+private struct GuestCardBackdrop: View {
+    let hue: Double
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(hue: hue, saturation: 0.94, brightness: 0.76),
+                         Color(hue: hue < 0.2 || hue > 0.9 ? 0.79 : hue, saturation: 0.71, brightness: 0.22)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let height = proxy.size.height
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: height * 0.84))
+                    path.addCurve(to: CGPoint(x: width, y: height * 0.21),
+                                  control1: CGPoint(x: width * 0.49, y: height * 1.03),
+                                  control2: CGPoint(x: width * 0.57, y: height * 0.23))
+                    path.addLine(to: CGPoint(x: width, y: height))
+                    path.addLine(to: CGPoint(x: 0, y: height))
+                    path.closeSubpath()
+                }
+                .fill(.linearGradient(
+                    colors: [Color(hue: hue, saturation: 0.86, brightness: 1).opacity(0.55), .clear],
+                    startPoint: .topTrailing, endPoint: .bottomLeading
+                ))
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: height * 0.92))
+                    path.addCurve(to: CGPoint(x: width, y: height * 0.38),
+                                  control1: CGPoint(x: width * 0.51, y: height * 1.03),
+                                  control2: CGPoint(x: width * 0.61, y: height * 0.43))
+                    path.addLine(to: CGPoint(x: width, y: height))
+                    path.addLine(to: CGPoint(x: 0, y: height))
+                    path.closeSubpath()
+                }
+                .fill(.linearGradient(colors: [.black.opacity(0.13), .black.opacity(0.46)],
+                                      startPoint: .topTrailing, endPoint: .bottomLeading))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct GuestCardButtonStyle: ButtonStyle {
+    let primary: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(primary ? Color.black : Color.white)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, 6)
+            .background(primary ? .white.opacity(0.96) : .white.opacity(0.20),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.72 : 1) : 0.52)
+    }
+}
+
 struct SessionStatsBadge: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { _ in
@@ -510,7 +982,7 @@ private struct GuestIdentity: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(release.icon)
+            (release.icon.map { Image($0) } ?? Image(systemName: "apps.iphone"))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 54, height: 54)

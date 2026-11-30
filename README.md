@@ -4,7 +4,7 @@
 
 <h1 align="center">Lintra</h1>
 
-<p align="center"><strong>Run Linux and FreeBSD locally on iPhone and iPad.</strong></p>
+<p align="center"><strong>Run ARM64 Linux, FreeBSD, and LineageOS guests locally on iPhone and iPad.</strong></p>
 
 <p align="center">
   Open an ARM64 console or desktop from the same guest disk.<br>
@@ -39,12 +39,12 @@
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
-      <a href="docs/images/lintra-ubuntu-debian.png"><img src="docs/images/lintra-ubuntu-debian.png" alt="Lintra launcher with Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 cards" width="330"></a>
-      <br><strong>Ubuntu and Debian</strong>
+      <a href="docs/images/lintra-cards-home.webp"><img src="docs/images/lintra-cards-home.webp" alt="Lintra Cards home screen showing distro filters, search, and installed Ubuntu, Debian, and Fedora guests" width="330"></a>
+      <br><strong>Cards home screen</strong>
     </td>
     <td align="center" valign="top" width="50%">
-      <a href="docs/images/lintra-fedora-alpine-freebsd.png"><img src="docs/images/lintra-fedora-alpine-freebsd.png" alt="Lintra launcher with Fedora 45, Alpine Linux 3.24, and FreeBSD 15.1 cards" width="330"></a>
-      <br><strong>Fedora, Alpine, and FreeBSD</strong>
+      <a href="docs/images/lintra-cards-more-guests.webp"><img src="docs/images/lintra-cards-more-guests.webp" alt="Lintra guest cards for Armbian, CentOS Stream, Arch Linux ARM, Kali Linux, and LineageOS" width="330"></a>
+      <br><strong>More ARM64 guests</strong>
     </td>
   </tr>
 </table>
@@ -62,7 +62,8 @@ These earlier captures come from iOS Simulator and the macOS VM test runner.
 
 ## What you can do
 
-- **Boot ARM64 guests on the device.** Download an official image through Lintra or import a prepared disk. Each guest keeps its own files and UEFI settings between boots.
+- **Boot ARM64 guests on the device.** Download a guest image through Lintra or import a prepared disk. Each guest keeps its own files and UEFI settings between boots.
+- **Find and manage VMs.** Search or filter the Cards home screen. Open a guest’s **⋯** menu for account settings and VM deletion.
 - **Switch between console and desktop.** Use the full-screen serial console or start GNOME or Xfce, depending on the guest. Ubuntu Desktop can browse apps through GNOME Software and Flathub after setup.
 - **Work above the hinge.** On a half-open iPhone Duo in portrait, Lintra places the guest display above the fold and the keyboard below it. Desktop mode adds a trackpad.
 - **Zoom and resize the desktop.** Pinch up to 4×, drag to pan while zoomed, or use **Desktop Options → Reset Zoom**. Ubuntu also supports automatic guest resizing with device rotation once configured.
@@ -82,6 +83,8 @@ These earlier captures come from iOS Simulator and the macOS VM test runner.
 | **Armbian 26.11** | UEFI ARM64 image based on Debian. [Armbian](https://armbian.com/boards/uefi-arm64) | Xfce |
 | **CentOS Stream 10** | GenericCloud ARM64. [CentOS Stream](https://cloud.centos.org/centos/10-stream/aarch64/images/) | GNOME on Wayland |
 | **Arch Linux ARM** | Import a prepared disk built from the generic AArch64 filesystem. [Arch Linux ARM](https://archlinuxarm.org/platforms/armv8/generic) | Xfce |
+| **Kali Linux™** | Kali 2026.3 Generic Cloud ARM64. [Kali Cloud images](https://www.kali.org/get-kali/#kali-cloud) | Xfce on the EFI framebuffer |
+| **LineageOS 24.0** (experimental) | In-app download of the ARM64 VirtIO VM bundle. [LineageOS QEMU build](https://github.com/jqssun/android-lineage-qemu/releases/tag/v2026.11.29) | Android interface |
 
 Lintra verifies publisher checksums for its in-app downloads. Disk import accepts a UEFI-bootable ARM64 raw or standalone QCOW2 disk with a GPT partition table and a serial console.
 
@@ -89,16 +92,22 @@ Lintra verifies publisher checksums for its in-app downloads. Disk import accept
 
 You’ll need a development-signed build, an ARM64 iPhone or iPad on iOS or iPadOS 26 or later, and **Developer Mode** enabled. [Build from source](#build-from-source)
 
-1. **Connect the developer session.** Open **Settings → Developer Connection** in Lintra. On iOS or iPadOS 27 or later, connect to Wi-Fi and tap **Pair This Device**. Allow Local Network access, then enter Lintra’s PIN in **Settings → Privacy & Security → Developer Mode → Pair with Lintra**. On version 26, use **Pairing Record** to import an existing record for the device. Approve the VPN configuration or connect LocalDevVPN, then tap **Enable JIT** if needed.
-2. **Add a guest.** Tap **Install** to download an image and choose a username and a password of at least four characters. Armbian handles account setup in its own first-boot wizard. Imported disks use the accounts already on the disk.
-3. **Start the guest.** Tap **Start** for a console, or **Start Desktop** for the graphical session. Lintra enters a saved console username at the login prompt. Enter that account’s password. The first boot may take longer while the guest prepares its disk and account.
+1. **Connect the developer session.** Open **Settings → Developer Connection** in Lintra. On iOS or iPadOS 27 or later, connect to Wi-Fi and tap **Pair This Device**. Allow Local Network access, then enter Lintra’s PIN in **Settings → Privacy & Security → Developer Mode → Pair with Lintra**. On version 26, use **Pairing Record** to import an existing record for the device. Approve the VPN configuration or connect LocalDevVPN. Lintra uses the saved pairing to enable JIT when you reopen the app. Use **Enable JIT** to retry if needed.
+2. **Add a guest.** Find its card by searching or filtering the home screen. Tap **Install** to download an image or choose **⋯ → Import a Prepared Disk** where available. During cloud-image setup, choose a username and a password of at least four characters. Armbian and LineageOS handle setup on first boot. Imported disks use the accounts already on the disk.
+3. **Start the guest.** Tap **Start** for a console or **Desktop** for the graphical session. Lintra enters a saved console username at the login prompt. Enter that account’s password. The first boot may take longer while the guest prepares its disk and account.
 4. **End the session.** Use **Guest Options → Shut Down Guest** or the guest’s own shutdown command. **Back to Lintra** takes you to the launcher while the guest continues running.
 
-Tap **Console Username** on a guest card to set or turn off autofill. To change the account inside the guest, use **Rename Guest Account** with administrator access. For a new password, sign in to that account and choose **Guest Options → Change Guest Password**.
+Choose **⋯ → Console Username** on a guest card to set or turn off autofill. To change the account inside the guest, use **Rename Guest Account** with administrator access. For a new password, sign in to that account and choose **Guest Options → Change Guest Password**.
+
+To remove a VM, shut it down and choose **⋯ → Delete VM** on its card. Confirming erases the VM and all files stored inside it.
+
+For **LineageOS**, tap **Install** on its card to download the 1.1 GB bundle. Lintra verifies the archive and prepares the system and user-data disks. Tap **Start** to open Android. Allow several minutes for the first boot while Android initializes its storage and apps.
+
+In a LineageOS session, open **… → Share Camera** or **… → Share Microphone** and allow the corresponding iOS permission. The rear camera appears as an external webcam to compatible Android apps. Android may also ask for camera or microphone permission inside the guest. Sharing stops when you leave the session or background Lintra.
 
 ### Set up a desktop
 
-1. With the guest stopped, tap **Start Desktop → Open Setup Console** and sign in.
+1. With the guest stopped, tap **Desktop → Open Setup Console** and sign in.
 2. Choose **Install Xfce** or **Install GNOME** and follow the administrator prompt. Keep Lintra open and connected while the guest downloads packages.
 3. Sign in on the graphical display. Later desktop boots go directly to that login screen.
 
@@ -108,6 +117,7 @@ Tap **Console Username** on a guest card to set or turn off autofill. To change 
 - **Armbian.** Complete the first-boot wizard on the guest display. From the guest shell, use **Desktop Options → Enter Xfce Setup Command** and press Return. [Armbian first-boot setup](https://docs.armbian.com/getting-started/first-boot-and-login/)
 - **FreeBSD.** For an in-app install, use `root` and the password you chose to run desktop setup. Use your regular guest account at the graphical login.
 - **Arch Linux ARM.** Use an administrator shell for **Install Xfce**. For the prepared Lintra disk, sign in as `alarm`, run `su -`, and enter the root password before starting setup. Sign in to Xfce with your regular Arch account.
+- **Kali Linux.** Sign in with the account created during installation and choose **Install Xfce**. If the virtual adapter is down, setup brings it up. If Kali can’t resolve its package mirror, Lintra can use the phone’s DNS result during installation.
 - **Ubuntu 24.04.** Choose Xfce or GNOME on Xorg. You can install the other environment later through **Desktop Options → Desktop Setup** and choose the session at login.
 - **Ubuntu display and apps.** Use **Desktop Options → Update Display Modes** to refresh the guest’s resolution choices. Choose **Set Up Display Resizing** to enable rotation-aware resizing. For an existing desktop, **Install App Store** adds GNOME Software with Flathub access. [Flathub](https://flathub.org/en/setup/Ubuntu)
 
@@ -178,12 +188,13 @@ To test a prepared ARM64 raw disk on the Mac, install `libslirp` through Homebre
 | **TianoCore EDK2 and QEMU** | ArmVirt UEFI firmware and the QCOW2 disk format used by the image converter. [EDK2 ArmVirtPkg](https://github.com/tianocore/edk2/tree/master/ArmVirtPkg) · [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html) |
 | **VirtIO** | The device specification for Lintra’s virtual display, input, network, and storage interfaces. [OASIS VirtIO 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html) |
 | **libslirp, GLib, proxy-libintl, libffi, and PCRE2** | User-mode networking and its supporting libraries. [libslirp](https://gitlab.freedesktop.org/slirp/libslirp) · [UTM release mirror](https://github.com/utmapp/libslirp/releases/tag/v4.9.1-release-mirror) · [GLib](https://docs.gtk.org/glib/) · [proxy-libintl](https://github.com/frida/proxy-libintl) · [libffi](https://github.com/libffi/libffi) · [PCRE2](https://github.com/PCRE2Project/pcre2) |
-| **zlib and XZ Utils** | Compressed QCOW2 clusters and the compressed FreeBSD disk download. [zlib](https://zlib.net/) · [XZ Utils](https://tukaani.org/xz/) |
+| **zlib and XZ Utils** | Compressed QCOW2 clusters and the compressed FreeBSD and Kali disk downloads. [zlib](https://zlib.net/) · [XZ Utils](https://tukaani.org/xz/) |
+| **LineageOS, android-lineage-qemu, and ZIPFoundation** | The ARM64 Android guest, its downloadable VM bundle, and the library used to unpack it. [LineageOS](https://github.com/LineageOS/android_device_virt_virtio_arm64) · [android-lineage-qemu](https://github.com/jqssun/android-lineage-qemu) · [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) |
 | **cloud-init** | NoCloud first-boot account setup on supported guest images. [cloud-init NoCloud](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html) |
 | **GNOME, Xfce, LightDM, X.Org, and Wayland** | Desktop sessions, graphical sign-in, and the guest display stack. [GNOME](https://www.gnome.org/) · [Xfce](https://xfce.org/) · [LightDM](https://github.com/canonical/lightdm) · [X.Org](https://www.x.org/) · [Wayland](https://wayland.freedesktop.org/) |
 | **GNOME Software, Flatpak, and Flathub** | App browsing and installation inside Ubuntu Desktop. [GNOME Software](https://apps.gnome.org/Software/) · [Flatpak](https://flatpak.org/) · [Flathub](https://flathub.org/) |
 
-Thanks to the Ubuntu, Debian, Fedora, Alpine Linux, FreeBSD, Armbian, CentOS Stream, and Arch Linux ARM communities for the guest images, packages, and artwork used in the catalog. [Guest sources](#arm64-guests) · [Artwork and third-party notices](THIRD_PARTY_NOTICES.md)
+Thanks to the Ubuntu, Debian, Fedora, Alpine Linux, FreeBSD, Armbian, CentOS Stream, Arch Linux ARM, and Kali Linux communities for the guest images, packages, and artwork used in the catalog. [Guest sources](#arm64-guests) · [Artwork and third-party notices](THIRD_PARTY_NOTICES.md)
 
 The build uses Xcode, Homebrew, XcodeGen, Meson, Ninja, pkgconf, and Python. [Xcode](https://developer.apple.com/xcode/) · [Homebrew](https://brew.sh/) · [XcodeGen](https://github.com/yonaskolb/XcodeGen) · [Meson](https://mesonbuild.com/) · [Ninja](https://ninja-build.org/) · [pkgconf](https://github.com/pkgconf/pkgconf) · [Python](https://www.python.org/)
 

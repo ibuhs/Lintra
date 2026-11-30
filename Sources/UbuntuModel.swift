@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
+import Network
 import Observation
 import UIKit
 
@@ -40,6 +41,7 @@ final class UbuntuModel {
     private(set) var accountRename: GuestAccountRename?
     var error: String?
     private var diskTask: Task<Void, Never>?
+    private var deleting = false
     private var jitTask: Task<Void, Never>?
     private var terminal = ConsoleBuffer()
     private var bootUsername: String?
@@ -66,20 +68,20 @@ final class UbuntuModel {
     }
     var desktopConfigured: Bool { activeRelease.map { configuredDesktops.contains($0) } ?? false }
     var displayResizingConfigured: Bool { activeRelease.map { resizableDesktops.contains($0) } ?? false }
-    var installing: Bool { diskTask != nil }
+    var installing: Bool { diskTask != nil && !deleting }
     var needsDisplayModesUpdate: Bool { activeRelease?.isUbuntu == true && desktopConfigured && !virtualDisplayActive }
     var showsUbuntuDesktopOptions: Bool { activeRelease?.isUbuntu == true }
     var canRunDesktopSetup: Bool {
-        running && desktopBoot && desktopSetupAttempt == nil && consoleAtShell
+        running && desktopBoot && activeRelease?.hasBuiltInInterface == false && desktopSetupAttempt == nil && consoleAtShell
     }
     private var consoleAtShell: Bool {
         guard
               let line = console.split(separator: "\n", omittingEmptySubsequences: false).last else { return false }
-        return line.hasSuffix("$ ") || line.hasSuffix("# ") || line.hasSuffix("% ")
+        return GuestUsername.isShellPrompt(line)
     }
     var canSubmitAccountRename: Bool { running && accountRename?.submitted == false && consoleAtShell }
     var canChangeGuestPassword: Bool {
-        running && consoleAtShell && desktopSetupAttempt == nil && accountRename == nil
+        running && activeRelease?.hasBuiltInInterface == false && consoleAtShell && desktopSetupAttempt == nil && accountRename == nil
     }
     var waitingForLoginPassword: Bool {
         submittedBootUsername && consoleAtPasswordPrompt
@@ -92,7 +94,7 @@ final class UbuntuModel {
     func username(for release: GuestRelease) -> String? { usernames[release] }
 
     func saveUsername(_ username: String?, for release: GuestRelease) {
-        guard installedReleases.contains(release) else { return }
+        guard installedReleases.contains(release), !release.hasBuiltInInterface else { return }
         do {
             try GuestDisk(release: release).saveUsername(username)
             usernames[release] = username
@@ -102,7 +104,7 @@ final class UbuntuModel {
     }
 
     func canRenameAccount(for release: GuestRelease) -> Bool {
-        guard !release.usesFirstBootWizard else { return false }
+        guard !release.usesFirstBootWizard, !release.hasBuiltInInterface else { return false }
         return accountRename == nil && (canStart(release) || (running && activeRelease == release && desktopSetupAttempt == nil))
     }
 
@@ -207,8 +209,58 @@ final class UbuntuModel {
     }
 
     func cancelInstall() {
+        guard installing else { return }
         diskTask?.cancel()
-        if diskTask != nil { activity = "Cancelling…" }
+        activity = "Cancelling…"
+    }
+
+    func hasGuestFiles(_ release: GuestRelease) -> Bool {
+        installedReleases.contains(release) || GuestDisk(release: release).hasFiles
+    }
+
+    func canDelete(_ release: GuestRelease) -> Bool {
+        !busy && !(running && activeRelease == release)
+    }
+
+    func deleteGuest(_ release: GuestRelease) {
+        guard canDelete(release), hasGuestFiles(release) else { return }
+        let disk = GuestDisk(release: release)
+        var message = [CChar](repeating: 0, count: 256)
+        guard ubuntu_detach_guest_storage(disk.disk.path, &message, message.count) else {
+            error = message[0] == 0 ? "Shut down \(release.name) before deleting it." : String(cString: message)
+            return
+        }
+        deleting = true
+        activity = "Deleting \(release.name)…"
+        diskTask = Task {
+            defer {
+                diskTask = nil
+                deleting = false
+                activity = nil
+            }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    if disk.hasFiles { try FileManager.default.removeItem(at: disk.directory) }
+                }.value
+            } catch {
+                self.error = "Could not delete \(release.name). \(error.localizedDescription)"
+            }
+            // If an interrupted removal leaves files, the menu still offers Delete VM.
+            if !disk.isInstalled {
+                installedReleases.remove(release)
+                usernames[release] = nil
+                setDesktopConfigured(false, for: release)
+                if activeRelease == release {
+                    activeRelease = nil
+                    terminal = ConsoleBuffer()
+                    console = ""
+                    desktopBoot = false
+                    desktopReady = false
+                    requestedDisplayMode = nil
+                    virtualDisplayActive = false
+                }
+            }
+        }
     }
 
     func importDisk(_ url: URL, for release: GuestRelease) {
@@ -353,6 +405,7 @@ final class UbuntuModel {
             if canStart(release) { error = "The UEFI firmware is missing from this build." }
             return
         }
+        let builtInInterface = release.hasBuiltInInterface
         do {
             try GuestDisk.prepareDesktopMedia(enabled: desktop)
         } catch {
@@ -360,22 +413,26 @@ final class UbuntuModel {
             return
         }
         let disk = GuestDisk(release: release)
-        let seed = FileManager.default.fileExists(atPath: disk.seed.path) ? disk.seed.path : nil
+        let secondary = builtInInterface ? disk.userDataDisk.path
+            : FileManager.default.fileExists(atPath: disk.seed.path) ? disk.seed.path : nil
+        let usesVirtIOStorage = release == .armbian || builtInInterface
         var message = [CChar](repeating: 0, count: 256)
-        let success = seed.map {
-            ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, $0, GuestDisk.desktopMedia.path, release == .freebsd, release == .armbian, &message, message.count)
-        } ?? ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, nil, GuestDisk.desktopMedia.path, release == .freebsd, release == .armbian, &message, message.count)
+        let success = secondary.map {
+            ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, $0, builtInInterface, GuestDisk.desktopMedia.path,
+                         release == .freebsd, usesVirtIOStorage, builtInInterface, &message, message.count)
+        } ?? ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, nil, false, GuestDisk.desktopMedia.path,
+                          release == .freebsd, usesVirtIOStorage, false, &message, message.count)
         if success {
             activeRelease = release
-            if release.usesFirstBootWizard { ubuntu_prefer_virtual_display(true) }
+            if release.usesFirstBootWizard || builtInInterface { ubuntu_prefer_virtual_display(true) }
             terminal = ConsoleBuffer()
             console = ""
-            let freeBSDSetup = desktop && release == .freebsd && seed != nil && !configuredDesktops.contains(release)
+            let freeBSDSetup = desktop && release == .freebsd && secondary != nil && !configuredDesktops.contains(release)
             bootUsername = loginOverride ?? (freeBSDSetup ? "root" : usernames[release])
             submittedBootUsername = false
-            desktopBoot = desktop
+            desktopBoot = desktop || builtInInterface
             virtualDisplayActive = false
-            desktopReady = false
+            desktopReady = builtInInterface
             desktopSetupAttempt = nil
             requestedDisplayMode = nil
             running = true
@@ -388,13 +445,43 @@ final class UbuntuModel {
         guard canRunDesktopSetup, let activeRelease else { return }
         error = nil
         let attempt = DesktopSetupAttempt(id: UUID(), option: option)
-        let command = GuestDisk.desktopSetupCommand(for: option, release: activeRelease, completionID: attempt.id) + "\r"
-        let bytes = Array(command.utf8)
-        if bytes.withUnsafeBufferPointer({ ubuntu_write_console($0.baseAddress, $0.count) }) {
-            desktopSetupAttempt = attempt
-        } else {
-            error = "The guest console is busy. Try running setup again."
+        desktopSetupAttempt = attempt
+        guard activeRelease == .kali, option == .xfce else {
+            submitDesktopSetup(attempt, for: activeRelease)
+            return
         }
+        Task {
+            let address = await Task.detached(priority: .userInitiated) { Self.resolveKaliMirror() }.value
+            guard desktopSetupAttempt == attempt, running, self.activeRelease == activeRelease else { return }
+            guard consoleAtShell else {
+                desktopSetupAttempt = nil
+                error = "Return to the Kali shell and try installing Xfce again."
+                return
+            }
+            submitDesktopSetup(attempt, for: activeRelease, kaliMirrorAddress: address)
+        }
+    }
+
+    private func submitDesktopSetup(
+        _ attempt: DesktopSetupAttempt, for release: GuestRelease, kaliMirrorAddress: IPv4Address? = nil
+    ) {
+        let command = GuestDisk.desktopSetupCommand(for: attempt.option, release: release, completionID: attempt.id,
+                                                    kaliMirrorAddress: kaliMirrorAddress)
+        if !writeConsole(command + "\r") { desktopSetupAttempt = nil }
+    }
+
+    nonisolated private static func resolveKaliMirror() -> IPv4Address? {
+        var hints = addrinfo()
+        hints.ai_family = AF_INET
+        hints.ai_socktype = SOCK_STREAM
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo("kali.download", nil, &hints, &result) == 0, let result else { return nil }
+        defer { freeaddrinfo(result) }
+        var host = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        let address = result.pointee
+        guard getnameinfo(address.ai_addr, address.ai_addrlen, &host, socklen_t(host.count),
+                          nil, 0, NI_NUMERICHOST) == 0 else { return nil }
+        return IPv4Address(String(cString: host))
     }
 
     private func observeDesktopStatus() {

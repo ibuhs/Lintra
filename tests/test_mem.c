@@ -92,6 +92,30 @@ static void mmu_on(HvCpu *cpu) {
     hv_tlb_flush(cpu);
 }
 
+static int test_remapped_pair(HvMachine *m) {
+    static const TestProgram p = TEST_PROGRAM(pageend);
+    static uint8_t expected[DATA_SIZE];
+    static HvCpu initial, native, jit;
+    const size_t next_page = 4 * 4096, remapped = 8 * 4096;
+    uint64_t va = (uint64_t)(uintptr_t)data;
+    seed_cpu(&initial, 39, (uint64_t)(uintptr_t)stack + STACK_SIZE / 2);
+    initial.x[0] = va;
+    data_seed = 13;
+    run_native(&p, &initial, &native, reset_data);
+    memcpy(expected, data, DATA_SIZE);
+
+    reset_data();
+    memcpy(data + remapped, data + next_page, 4096);
+    map_page(va + next_page, DATA_PA + remapped);
+    int bad = run_jit(m, &p, &initial, &jit, mmu_on);
+    map_page(va + next_page, DATA_PA + next_page);
+    if (!bad) bad = compare_cpus("remapped pair", &native, &jit);
+    bad |= memcmp(expected, data, next_page) != 0;
+    bad |= memcmp(expected + next_page, data + remapped, 4096) != 0;
+    printf("remapped pair, MMU on : %s\n", bad ? "FAIL" : "ok");
+    return bad;
+}
+
 /* A device that logs every access and answers reads with offset * 0x01010101 + size. */
 typedef struct { uint64_t off, val; unsigned size, write; } DevAccess;
 static DevAccess dev_log[32];
@@ -196,8 +220,9 @@ int main(void) {
     }
     hv_machine_add_mmio(&m, 0x20000000, 0x1000, NULL, dev_read, dev_write, "test device");
     m.slow_mem = 0;
+    failed += test_remapped_pair(&m);
     failed += test_mmio(&m);
-    printf("%zu programs x 3 modes + mmio, %d failures, %llu chained exits\n", count, failed,
+    printf("%zu programs x 3 modes + remapped pair + mmio, %d failures, %llu chained exits\n", count, failed,
            (unsigned long long)m.stats.chained);
     return failed != 0;
 }

@@ -15,15 +15,51 @@ fail() {
 case "${1:-}:$ID:${2:-}" in
     debian:debian:xfce|armbian:armbian:xfce|armbian:debian:xfce|armbian:ubuntu:xfce) ;;
     fedora:fedora:xfce|alpine:alpine:xfce|centos:centos:gnome) ;;
-    arch:arch:xfce|arch:archarm:xfce|freebsd:freebsd:xfce) ;;
+    arch:arch:xfce|arch:archarm:xfce|freebsd:freebsd:xfce|kali:kali:xfce) ;;
     *) fail "This desktop option does not match the installed operating system." ;;
 esac
 
 case "$1" in
     centos) service=gdm; display=wayland; name=GNOME ;;
+    kali) service=lightdm; display=fbdev; name=Xfce ;;
     freebsd) service=lightdm; display=scfb; name=Xfce ;;
     *) service=lightdm; display=kms; name=Xfce ;;
 esac
+
+hosts_override=
+recover_kali_network() {
+    [ -z "$(ip -4 route show default)" ] || return 0
+    for nic in /sys/class/net/*; do
+        # Match Lintra's virtual adapter before applying its user-mode network addresses.
+        [ "$(cat "$nic/address" 2>/dev/null)" = 02:57:49:4e:00:01 ] || continue
+        dev=${nic##*/}
+        printf '%s\n' "Bringing up Kali’s virtual network adapter."
+        ip link set dev "$dev" up
+        if [ -z "$(ip -4 address show dev "$dev" scope global)" ]; then
+            ip -4 address replace 10.0.2.15/24 dev "$dev"
+        fi
+        if [ -z "$(ip -4 route show default)" ]; then
+            ip -4 route add default via 10.0.2.2 dev "$dev" ||
+                [ -n "$(ip -4 route show default)" ] ||
+                fail "Kali could not connect to Lintra’s virtual network gateway."
+        fi
+        return 0
+    done
+    fail "Kali has no default IPv4 route and could not find Lintra’s virtual network adapter."
+}
+
+run_apt() {
+    if [ -n "$hosts_override" ]; then
+        # Only apt sees the host's DNS result. The guest keeps its own resolver configuration.
+        unshare --mount --propagation private /bin/sh -c '
+            mount --bind "$1" /etc/hosts || exit
+            shift
+            exec apt-get "$@"
+        ' lintra-apt "$hosts_override" "$@"
+    else
+        apt-get "$@"
+    fi
+}
 
 if [ "$ID" = freebsd ]; then
     xorg=/usr/local/etc/X11
@@ -54,6 +90,15 @@ Section "Device"
     Driver "scfb"
 EndSection
 XORG
+    elif [ "$display" = fbdev ]; then
+        cat > "$xorg/xorg.conf.d/90-lintra-display.conf" <<'XORG'
+Section "Device"
+    Identifier "Lintra EFI framebuffer"
+    Driver "fbdev"
+    Option "fbdev" "/dev/fb0"
+EndSection
+XORG
+        printf '[LightDM]\nlogind-check-graphical=false\n' > "$lightdm/lightdm.conf.d/91-lintra-framebuffer.conf"
     else
         cat > "$xorg/xorg.conf.d/90-lintra-display.conf" <<'XORG'
 Section "Device"
@@ -72,7 +117,7 @@ user-session=xfce
 LIGHTDM
 fi
 
-if [ "$display" != scfb ]; then
+if [ "$display" = kms ] || [ "$display" = wayland ]; then
     install -d /etc/udev/rules.d /etc/modules-load.d
     cat > /etc/udev/rules.d/70-lintra-display.rules <<'RULE'
 SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{DEVNAME}=="?*", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x1af4", ATTRS{device}=="0x1050", SYMLINK+="dri/lintra-display", TAG+="mutter-device-preferred-primary"
@@ -96,12 +141,30 @@ fi
 
 echo "Installing $name from the guest’s package repositories…"
 case "$1" in
-    debian|armbian)
+    debian|armbian|kali)
         export DEBIAN_FRONTEND=noninteractive
-        apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
-        apt-get -y -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 --no-install-recommends install \
+        fb_driver=
+        if [ "$display" = fbdev ]; then
+            fb_driver=xserver-xorg-video-fbdev
+        fi
+        if [ "$1" = kali ]; then
+            recover_kali_network
+            if ! timeout 8 getent ahosts kali.download >/dev/null; then
+                case "${3:-}" in
+                    ''|*[!0-9.]*) fail "Kali and Lintra could not resolve kali.download. Check the device’s internet connection and try again." ;;
+                esac
+                printf '%s\n' "Using Lintra’s DNS result for the Kali package mirror."
+                hosts_override=$(mktemp)
+                trap 'rm -f "$hosts_override"' EXIT
+                printf '%s\t%s\n' "$3" kali.download > "$hosts_override"
+                cat /etc/hosts >> "$hosts_override"
+                chmod 644 "$hosts_override"
+            fi
+        fi
+        run_apt -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+        run_apt -y -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 --no-install-recommends install \
             xfce4 xfce4-terminal lightdm lightdm-gtk-greeter xserver-xorg-core \
-            xserver-xorg-input-libinput dbus-x11 accountsservice fonts-dejavu-core adwaita-icon-theme
+            xserver-xorg-input-libinput dbus-x11 accountsservice fonts-dejavu-core adwaita-icon-theme ${fb_driver:+"$fb_driver"}
         ;;
     fedora)
         dnf -y --setopt=install_weak_deps=False install \

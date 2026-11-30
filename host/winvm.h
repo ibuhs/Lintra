@@ -11,7 +11,8 @@ typedef struct HvWinVmConfig {
     const char *code_fd;      /* 64 MB EDK2 UEFI firmware (read-only) */
     const char *vars_fd;      /* 64 MB UEFI NVRAM (read/write persistent) */
     const char *disk0;        /* Primary NVMe disk image (raw or .hvsparse) */
-    const char *disk1;        /* Optional secondary/installer NVMe disk image (read-only) */
+    const char *disk1;        /* Optional secondary disk, read-only unless disk1_writable */
+    int disk1_writable;
     const char *desktop_media; /* Optional guest desktop bootstrap ISO (read-only to guest) */
     const char *share_dir;    /* Optional host folder shared over WebDAV at http://10.0.2.4/ */
     const char *share_sock;   /* Path for internal WebDAV Unix domain socket */
@@ -25,16 +26,27 @@ typedef struct HvWinVmConfig {
     int enable_sound;
     int firmware_desktop;
     int virtio_storage;
+    int touchscreen;
+    int android_media;
     int log;
     int stats_interval;
 } HvWinVmConfig;
 
 int hv_winvm_create(const HvWinVmConfig *cfg, char *err, size_t errlen);
-/* Replace the boot disk, UEFI variables and optional seed after the guest stops. */
-int hv_winvm_replace_storage(const char *vars, const char *disk, const char *seed, char *err, size_t errlen);
+/* Change the CPU count while the guest is stopped, before preparing its next boot. */
+int hv_winvm_set_cpu_count(int count);
+/* Replace the guest's files after it stops, or pass NULL paths to detach them. */
+int hv_winvm_replace_storage(const char *vars, const char *disk, const char *disk1_path,
+                             int disk1_writable, char *err, size_t errlen);
 /* Select the EFI framebuffer and USB HID for FreeBSD. Call while the guest is stopped. */
 int hv_winvm_set_firmware_desktop(int enabled);
 void hv_winvm_set_virtio_storage(int enabled);
+void hv_winvm_set_touchscreen(int enabled);
+int hv_winvm_set_android_media(int enabled);
+int hv_winvm_share_microphone(int enabled);
+void hv_winvm_share_camera(int enabled);
+int hv_winvm_camera_streaming(void);
+void hv_winvm_camera_frame(const uint8_t *bytes, uint32_t length);
 void hv_winvm_prepare_restart(void);
 void hv_winvm_start(int spawn_cpu0, void (*on_exit)(int reason));
 int hv_winvm_run_cpu0(void);
@@ -44,6 +56,7 @@ void hv_winvm_flush_disks(void);
 
 /* Display & screenshot hooks (any thread) */
 void hv_winvm_set_display_layer(void *ca_metal_layer, int fill);
+void hv_winvm_request_display_mode(uint32_t width, uint32_t height);
 int hv_winvm_display_size(uint32_t *w, uint32_t *h);
 void hv_winvm_prefer_virtual_display(int prefer);
 uint64_t hv_winvm_display_frames(void);

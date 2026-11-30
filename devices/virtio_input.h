@@ -11,7 +11,7 @@
    button a keyboard. Events come from the host UI on any thread
    (hv_virtio_input_send) and reach the guest from the CPU thread
    (hv_virtio_input_poll, from the board's tick). */
-enum { HV_VINPUT_KEYBOARD, HV_VINPUT_MOUSE, HV_VINPUT_TABLET };
+enum { HV_VINPUT_KEYBOARD, HV_VINPUT_MOUSE, HV_VINPUT_TABLET, HV_VINPUT_TOUCHSCREEN };
 
 #define HV_EV_SYN 0
 #define HV_EV_KEY 1
@@ -27,6 +27,7 @@ enum { HV_VINPUT_KEYBOARD, HV_VINPUT_MOUSE, HV_VINPUT_TABLET };
 #define HV_BTN_LEFT 0x110
 #define HV_BTN_RIGHT 0x111
 #define HV_BTN_MIDDLE 0x112
+#define HV_BTN_TOUCH 0x14a
 
 #define HV_VINPUT_RING 4096
 
@@ -40,6 +41,7 @@ typedef struct HvVirtioInput {
 } HvVirtioInput;
 
 HvVirtioInput *hv_virtio_input_create(HvMachine *m, HvPcie *bus, int kind);
+void hv_virtio_input_set_touchscreen(HvVirtioInput *d, int enabled);
 /* Any thread: queue one event (send HV_EV_SYN, 0, 0 after each group). */
 void hv_virtio_input_send(HvVirtioInput *d, uint16_t type, uint16_t code, int32_t value);
 /* CPU thread: hand queued events to the guest's buffers. */

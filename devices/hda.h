@@ -135,5 +135,6 @@ uint32_t hv_hda_pull_playback(HvHda *d, void *dst, uint32_t bytes);
 
 /* Host CoreAudio Input capture callback: pushes S16LE interleaved stereo at stream rate. */
 void hv_hda_push_capture(HvHda *d, const void *src, uint32_t bytes);
+void hv_hda_discard_capture(HvHda *d);
 
 #endif

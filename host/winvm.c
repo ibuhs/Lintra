@@ -31,6 +31,7 @@ static HvDisk disk0 = {.fd = -1};
 static HvDisk firmware_disk = {.fd = -1, .readonly = 1};
 static HvDisk disk1 = {.fd = -1, .readonly = 1};
 static HvXhci *usb_input;
+static HvXhci *usb_camera;
 static HvDisk desktop_media = {.fd = -1, .readonly = 1};
 static HvNvme *desktop_nvme;
 static HvVirtioBlk *virtio_disks[3];
@@ -45,6 +46,7 @@ static CFTypeRef display_layer;
 static int display_layer_set;
 static int display_layer_fill;
 static _Atomic(HvFbDisplay *) display_fb;
+static _Atomic uint64_t requested_gpu_mode;
 
 static void (*exit_cb)(int reason);
 static pthread_t kicker;
@@ -65,6 +67,12 @@ const char *hv_winvm_reason_name(int r) {
 }
 
 static void board_poll(void) {
+    if (atomic_load_explicit(&requested_gpu_mode, memory_order_relaxed)) {
+        uint64_t mode = atomic_exchange_explicit(&requested_gpu_mode, 0, memory_order_relaxed);
+        if (mode == UINT64_MAX) mode = 0;
+        if (board.gpu) hv_virtio_gpu_set_mode(board.gpu, mode >> 32, (uint32_t)mode);
+    }
+    if (board.gpu) hv_virtio_gpu_poll(board.gpu);
     if (net_on) hv_net_poll();
     if (virtio_storage) {
         for (size_t i = 0; i < 3; i++) hv_virtio_blk_poll(virtio_disks[i]);
@@ -73,6 +81,11 @@ static void board_poll(void) {
             board.pcie->dev[board.nvme0->pci.slot] = NULL;
         }
     }
+}
+
+void hv_winvm_request_display_mode(uint32_t width, uint32_t height) {
+    uint64_t mode = (uint64_t)width << 32 | height;
+    atomic_store_explicit(&requested_gpu_mode, mode ? mode : UINT64_MAX, memory_order_relaxed);
 }
 
 static int fail(char *err, size_t n, const char *msg) {
@@ -199,9 +212,9 @@ void hv_winvm_set_virtio_storage(int enabled) {
         }
         HvVirtioBlk *disk = virtio_disks[i];
         if (disk) {
-            uint64_t sectors = disks[i]->fd >= 0 ? disks[i]->size / 512 : 0;
-            memcpy(disk->vio.config, &sectors, sizeof sectors);
-            board.pcie->dev[disk->vio.pci.slot] = enabled && sectors ? &disk->vio.pci : NULL;
+            hv_virtio_blk_refresh_disk(disk);
+        board.pcie->dev[disk->vio.pci.slot] =
+                enabled && disks[i]->fd >= 0 && (i != 2 || disk1.readonly) ? &disk->vio.pci : NULL;
         }
     }
     virtio_storage = enabled;
@@ -215,6 +228,61 @@ static void finish_virtio_requests(void) {
         while (disk->published != disk->submitted) hv_virtio_blk_drain(disk);
         hv_virtio_reset(&disk->vio);
     }
+}
+
+void hv_winvm_set_touchscreen(int enabled) {
+    hv_virtio_input_set_touchscreen(board.tablet, enabled);
+}
+
+void hv_winvm_share_camera(int enabled) {
+    if (!usb_camera) return;
+    atomic_store(&usb_camera->camera_connected, enabled);
+    hv_machine_wake(&m);
+}
+
+int hv_winvm_camera_streaming(void) {
+    return usb_camera && atomic_load(&usb_camera->camera_connected) &&
+        hv_usb_camera_streaming(usb_camera->camera);
+}
+
+void hv_winvm_camera_frame(const uint8_t *bytes, uint32_t length) {
+    if (!hv_winvm_camera_streaming()) return;
+    hv_usb_camera_frame(usb_camera->camera, bytes, length);
+    hv_machine_wake(&m);
+}
+
+int hv_winvm_share_microphone(int enabled) {
+    if (enabled && !board.hda) return -1;
+    return hv_audio_allow_capture(enabled);
+}
+
+int hv_winvm_set_android_media(int enabled) {
+    if (enabled && !usb_camera) {
+        HvUsbCamera *camera = hv_usb_camera_create();
+        if (!camera) return -1;
+        usb_camera = hv_xhci_create_camera(&m, board.pcie, camera);
+        if (!usb_camera) {
+            hv_usb_camera_destroy(camera);
+            return -1;
+        }
+    }
+    if (usb_camera) {
+        hv_winvm_share_camera(0);
+        hv_usb_camera_reset(usb_camera->camera);
+        board.pcie->dev[usb_camera->pci.slot] = enabled ? &usb_camera->pci : NULL;
+    }
+    board.camera_usb = enabled ? usb_camera : NULL;
+    hv_audio_allow_capture(0);
+    if (enabled) hv_audio_attach_hda_input(board.hda);
+    else if (board.hda) board.hda->backend = (HvHdaBackend){0};
+    return 0;
+}
+
+int hv_winvm_set_cpu_count(int count) {
+    if (hv_winvirt_set_cpu_count(&board, count) != 0) return -1;
+    ncpus = count;
+    m.big_lock_on = ncpus > 1 && getenv("HV_BIG_LOCK") != NULL;
+    return 0;
 }
 
 int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
@@ -237,7 +305,7 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
         d0_ptr = &disk0;
     }
     if (c->disk1 && *c->disk1) {
-        if (hv_disk_open(&disk1, c->disk1, 0, 1) != 0)
+        if (hv_disk_open(&disk1, c->disk1, 0, !c->disk1_writable) != 0)
             return fail(err, errlen, "Cannot open secondary/installer disk image.");
         d1_ptr = &disk1;
     }
@@ -274,6 +342,9 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
     if (c->firmware_desktop && hv_winvm_set_firmware_desktop(1) != 0)
         return fail(err, errlen, "Cannot create the virtual USB keyboard and tablet.");
     if (c->virtio_storage) hv_winvm_set_virtio_storage(1);
+    if (c->touchscreen) hv_winvm_set_touchscreen(1);
+    if (c->android_media && hv_winvm_set_android_media(1) != 0)
+        return fail(err, errlen, "Cannot create the virtual webcam.");
     hv_winvirt_reset_cpu(&board);
 
     share_on = 0;
@@ -349,34 +420,38 @@ static void join_secondaries(void) {
 void hv_winvm_flush_disks(void) {
     os_unfair_lock_lock(&storage_lock);
     if (disk0.fd >= 0) hv_disk_sync(&disk0);
+    if (disk1.fd >= 0 && !disk1.readonly) hv_disk_sync(&disk1);
     os_unfair_lock_unlock(&storage_lock);
 }
 
-int hv_winvm_replace_storage(const char *vars, const char *disk, const char *seed, char *err, size_t errlen) {
+int hv_winvm_replace_storage(const char *vars, const char *disk, const char *disk1_path,
+                             int disk1_writable, char *err, size_t errlen) {
     HvDisk next_disk = {.fd = -1};
-    HvDisk next_seed = {.fd = -1, .readonly = 1};
-    if (!board.nvme0 || !board.nvme1 || !disk || hv_disk_open(&next_disk, disk, 0, 0) != 0)
+    HvDisk next_secondary = {.fd = -1, .readonly = 1};
+    if (!board.nvme0 || !board.nvme1 || (disk && hv_disk_open(&next_disk, disk, 0, 0) != 0))
         return fail(err, errlen, "Cannot open the selected guest disk.");
-    if (seed && hv_disk_open(&next_seed, seed, 0, 1) != 0) {
+    if (disk1_path && hv_disk_open(&next_secondary, disk1_path, 0, !disk1_writable) != 0) {
         hv_disk_close(&next_disk);
-        return fail(err, errlen, "Cannot open the selected guest setup disk.");
+        return fail(err, errlen, "Cannot open the selected guest's second disk.");
     }
 
     os_unfair_lock_lock(&storage_lock);
-    if (hv_disk_sync(&disk0) != 0 || hv_pflash_replace_vars(board.flash1, vars) != 0) {
+    if (hv_disk_sync(&disk0) != 0 ||
+        (disk1.fd >= 0 && !disk1.readonly && hv_disk_sync(&disk1) != 0) ||
+        hv_pflash_replace_vars(board.flash1, vars) != 0) {
         os_unfair_lock_unlock(&storage_lock);
         hv_disk_close(&next_disk);
-        hv_disk_close(&next_seed);
+        hv_disk_close(&next_secondary);
         return fail(err, errlen, "Cannot switch guest disks and UEFI settings.");
     }
     hv_disk_close(&disk0);
     hv_disk_close(&disk1);
     disk0 = next_disk;
-    disk1 = next_seed;
+    disk1 = next_secondary;
     os_unfair_lock_unlock(&storage_lock);
 
     /* Guests reuse one VM allocation. The selected guest starts with clean RAM. */
-    memset(board.ram, 0, (size_t)board.ram_size);
+    if (disk) memset(board.ram, 0, (size_t)board.ram_size);
     return 0;
 }
 
@@ -435,6 +510,7 @@ int hv_winvm_run_cpu0(void) {
         /* PSCI SYSTEM_RESET sets halted == 2: perform warm reboot without tearing down RAM/JIT! */
         if (reboot) {
             fprintf(stderr, "winvm: guest requested PSCI SYSTEM_RESET — rebooting...\n");
+            hv_audio_shutdown();
             reset_guest();
             spawn_secondaries();
             continue;
@@ -450,6 +526,8 @@ static void *cpu0_thread(void *unused) {
     join_secondaries();
     if (kicker_started) pthread_join(kicker, NULL);
     kicker_started = 0;
+    hv_winvm_share_camera(0);
+    hv_audio_shutdown();
     if (exit_cb) exit_cb(r);
     return NULL;
 }
@@ -508,10 +586,14 @@ void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel
     if (board.tablet) {
         hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_X, ax);
         hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_Y, ay);
-        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_LEFT, (buttons & 1) != 0);
-        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_RIGHT, (buttons & 2) != 0);
-        hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_MIDDLE, (buttons & 4) != 0);
-        if (wheel) hv_virtio_input_send(board.tablet, HV_EV_REL, HV_REL_WHEEL, wheel);
+        if (board.tablet->kind == HV_VINPUT_TOUCHSCREEN) {
+            hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_TOUCH, (buttons & 1) != 0);
+        } else {
+            hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_LEFT, (buttons & 1) != 0);
+            hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_RIGHT, (buttons & 2) != 0);
+            hv_virtio_input_send(board.tablet, HV_EV_KEY, HV_BTN_MIDDLE, (buttons & 4) != 0);
+            if (wheel) hv_virtio_input_send(board.tablet, HV_EV_REL, HV_REL_WHEEL, wheel);
+        }
         hv_virtio_input_send(board.tablet, HV_EV_SYN, 0, 0);
     }
 }

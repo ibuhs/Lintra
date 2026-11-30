@@ -215,10 +215,16 @@ void hv_virtio_blk_poll(HvVirtioBlk *b) {
     notify(&b->vio, q); /* requests that waited for room in the ring */
 }
 
+void hv_virtio_blk_refresh_disk(HvVirtioBlk *b) {
+    uint64_t capacity = b->disk->fd >= 0 ? b->disk->size / 512 : 0;
+    memcpy(b->vio.config, &capacity, sizeof capacity);
+    b->vio.features = (b->vio.features & ~F_RO) | (b->disk->readonly ? F_RO : 0);
+}
+
 HvVirtioBlk *hv_virtio_blk_create(HvMachine *m, HvPcie *bus, HvDisk *disk, int apple_variant) {
     HvVirtioBlk *b = calloc(1, sizeof *b);
     HvVirtio *v = &b->vio;
-    hv_virtio_init(v, m, 2, 0x010000, 1, F_SEG_MAX | F_BLK_SIZE | F_FLUSH | (disk->readonly ? F_RO : 0));
+    hv_virtio_init(v, m, 2, 0x010000, 1, F_SEG_MAX | F_BLK_SIZE | F_FLUSH);
     v->dev = b;
     v->notify = notify;
     b->disk = disk;
@@ -227,7 +233,7 @@ HvVirtioBlk *hv_virtio_blk_create(HvMachine *m, HvPcie *bus, HvDisk *disk, int a
     pthread_cond_init(&b->cv, NULL);
     pthread_cond_init(&b->done_cv, NULL);
     for (int i = 0; i < HV_VBLK_WORKERS; i++) pthread_create(&b->worker[i], NULL, worker, b);
-    uint64_t capacity = disk->size / 512;
+    hv_virtio_blk_refresh_disk(b);
     /* Apple's driver takes one descriptor per segment from the queue's 256
        and does not use indirect tables: with segments up to 126, two big
        writes used them all and the next failed (kIOReturnNoMemory, ENOMEM in
@@ -239,7 +245,6 @@ HvVirtioBlk *hv_virtio_blk_create(HvMachine *m, HvPcie *bus, HvDisk *disk, int a
     if (seg_max < 1 || seg_max > HV_VIRTQ_MAX_SEGS - 2) seg_max = 8;
     uint32_t blk_size = 512, apple_type = (uint32_t)apple_variant;
     uint16_t num_queues = 1;
-    memcpy(v->config + 0, &capacity, 8);
     memcpy(v->config + 12, &seg_max, 4);
     memcpy(v->config + 20, &blk_size, 4);
     memcpy(v->config + 34, &num_queues, 2);

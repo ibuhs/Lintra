@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import CryptoKit
 import Foundation
+import Network
+import ZIPFoundation
 
 enum DesktopSetupOption: String, CaseIterable {
     case xfce, gnome, display, resize, store
@@ -28,12 +30,13 @@ enum DesktopSetupOption: String, CaseIterable {
 enum GuestRelease: String, CaseIterable, Identifiable {
     case noble = "24.04"
     case resolute = "26.04"
-    case debian, fedora, alpine, freebsd, armbian, centos, arch
+    case debian, fedora, alpine, freebsd, armbian, centos, arch, kali, lineageOS
 
     var id: Self { self }
     var version: String { rawValue }
     var isUbuntu: Bool { self == .noble || self == .resolute }
     var usesFirstBootWizard: Bool { self == .armbian }
+    var hasBuiltInInterface: Bool { self == .lineageOS }
     var name: String {
         switch self {
         case .noble, .resolute: "Ubuntu \(version)"
@@ -44,10 +47,15 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .armbian: "Armbian 26.11"
         case .centos: "CentOS Stream 10"
         case .arch: "Arch Linux ARM"
+        case .kali: "Kali Linux"
+        case .lineageOS: "LineageOS"
         }
     }
-    var title: String { isUbuntu ? "\(name) LTS" : name }
-    var icon: String {
+    var title: String {
+        if isUbuntu { return "\(name) LTS" }
+        return hasBuiltInInterface ? "LineageOS 24.0" : name
+    }
+    var icon: String? {
         switch self {
         case .noble, .resolute: "UbuntuLogo"
         case .debian: "DebianLogo"
@@ -57,6 +65,8 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .armbian: "ArmbianLogo"
         case .centos: "CentOSLogo"
         case .arch: "ArchLinuxARMLogo"
+        case .kali: "KaliLogo"
+        case .lineageOS: nil
         }
     }
     var directoryName: String {
@@ -75,6 +85,8 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .freebsd: "freebsd"
         case .centos: "cloud-user"
         case .arch: "alarm"
+        case .kali: "kali"
+        case .lineageOS: ""
         }
     }
     var desktopPreference: String {
@@ -88,6 +100,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         switch self {
         case .noble: [.xfce, .gnome]
         case .resolute, .centos: [.gnome]
+        case .lineageOS: []
         default: [.xfce]
         }
     }
@@ -142,6 +155,18 @@ enum GuestRelease: String, CaseIterable, Identifiable {
             )
         case .arch:
             return nil
+        case .kali:
+            return GuestImage(
+                base: "https://kali.download/cloud-images/kali-2026.3/",
+                filename: "kali-linux-2026.3-cloud-genericcloud-arm64.tar.xz",
+                checksum: "99710b573bf64fb6d995fac564923c1d24881cad6a2002ea9c88f4fb48cf78af"
+            )
+        case .lineageOS:
+            return GuestImage(
+                base: "https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/",
+                filename: "UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip",
+                checksum: "a3f70a6fb2b354fe15a18daeaaeae55617d0436c5e4a1e40b710adf51fcc2480"
+            )
         }
     }
 }
@@ -231,14 +256,18 @@ struct GuestDisk {
     var disk: URL { directory.appending(path: "ubuntu.img") }
     var vars: URL { directory.appending(path: "vars.fd") }
     var seed: URL { directory.appending(path: "seed.iso") }
+    var userDataDisk: URL { directory.appending(path: "userdata.img") }
     private var usernameFile: URL { directory.appending(path: "username") }
     static let desktopMedia = URL.applicationSupportDirectory.appending(path: "UbuntuDesktop.iso")
     static let pairing = URL.applicationSupportDirectory.appending(path: "DevicePairing.plist")
     static let size: UInt64 = 16 << 30
 
+    var hasFiles: Bool { FileManager.default.fileExists(atPath: directory.path) }
+
     var isInstalled: Bool {
         let files = FileManager.default
         return files.fileExists(atPath: disk.path) && files.fileExists(atPath: vars.path)
+            && (!release.hasBuiltInInterface || files.fileExists(atPath: userDataDisk.path))
     }
 
     var savedUsername: String? {
@@ -254,7 +283,8 @@ struct GuestDisk {
     }
 
     static func desktopSetupCommand(
-        for option: DesktopSetupOption, release: GuestRelease, completionID: UUID? = nil
+        for option: DesktopSetupOption, release: GuestRelease, completionID: UUID? = nil,
+        kaliMirrorAddress: IPv4Address? = nil
     ) -> String {
         let privileged: String
         if release.isUbuntu {
@@ -264,10 +294,11 @@ struct GuestDisk {
             status=$?; umount "$m" 2>/dev/null; rmdir "$m"; exit "$status"
             """#
         } else {
+            let mirrorArgument = release == .kali ? kaliMirrorAddress.map { " \($0)" } ?? "" : ""
             privileged = """
             m=$(mktemp -d) || exit;
             if \(setupMediaMount(for: release)); then
-                /bin/sh "$m/setup-guest.sh" \(release.rawValue) \(option.rawValue);
+                /bin/sh "$m/setup-guest.sh" \(release.rawValue) \(option.rawValue)\(mirrorArgument);
                 status=$?;
                 umount "$m";
             else
@@ -368,10 +399,11 @@ struct GuestDisk {
     }
 
     func install(username: String, password: String, status: @escaping @MainActor (String) -> Void) async throws {
-        guard release.usesFirstBootWizard || GuestUsername.canCreate(username) else {
+        let createsAccount = !release.usesFirstBootWizard && !release.hasBuiltInInterface
+        guard !createsAccount || GuestUsername.canCreate(username) else {
             throw SetupError.message("Choose a username for your regular guest account.")
         }
-        guard release.usesFirstBootWizard || GuestPassword.isValid(password) else {
+        guard !createsAccount || GuestPassword.isValid(password) else {
             throw SetupError.message("Choose a password with at least \(GuestPassword.minimumLength) characters and at most 72 UTF-8 bytes.")
         }
         guard let image = release.installer else {
@@ -397,20 +429,57 @@ struct GuestDisk {
             throw SetupError.message("The download did not match the publisher’s checksum. Try again.")
         }
 
-        await status("Preparing the \(release.name) disk…")
+        await status(release.hasBuiltInInterface ? "Preparing the LineageOS system and data disks…" : "Preparing the \(release.name) disk…")
         try withStaging { stage in
             let output = stage.appending(path: "ubuntu.img")
-            if image.filename.hasSuffix(".raw.xz") {
+            if release.hasBuiltInInterface {
+                try extractLineageDisks(from: download, in: stage)
+            } else if release == .kali {
+                try checkDiskResult(ubuntu_unpack_sparse_tar_xz(download.path, output.path))
+                try verifyGPT(output)
+            } else if image.filename.hasSuffix(".raw.xz") {
                 try checkDiskResult(ubuntu_unpack_xz(download.path, output.path, Self.size))
                 try verifyGPT(output)
             } else {
                 try checkDiskResult(ubuntu_expand_image(download.path, output.path, Self.size))
             }
-            if !release.usesFirstBootWizard {
+            if createsAccount {
                 try writeSeed(username: username, password: password, to: stage.appending(path: "seed.iso"))
                 try Data(username.utf8).write(to: stage.appending(path: "username"),
                                               options: .completeFileProtectionUntilFirstUserAuthentication)
             }
+        }
+    }
+
+    private func extractLineageDisks(from download: URL, in stage: URL) throws {
+        let archive = try Archive(url: download, accessMode: .read)
+        let sourceFolder = "LineageOS_on_arm64.utm/Data"
+        for (source, filename, sizeLimit) in [
+            ("vda.qcow2", "ubuntu.img", UInt64(3) << 30),
+            ("vdb.qcow2", "userdata.img", UInt64(1) << 20)
+        ] {
+            try Task.checkCancellation()
+            guard let entry = archive["\(sourceFolder)/\(source)"], entry.type == .file,
+                  entry.uncompressedSize > 0, entry.uncompressedSize <= sizeLimit else {
+                throw SetupError.message("The LineageOS download has a missing or invalid disk.")
+            }
+            let temporary = stage.appending(path: source)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let out = try FileHandle(forWritingTo: temporary)
+            defer { try? out.close() }
+            let crc = try archive.extract(entry, bufferSize: 256 << 10) { bytes in
+                try Task.checkCancellation()
+                try out.write(contentsOf: bytes)
+            }
+            guard crc == entry.checksum else {
+                throw SetupError.message("An extracted LineageOS disk failed its integrity check.")
+            }
+            let output = stage.appending(path: filename)
+            try checkDiskResult(ubuntu_expand_image(temporary.path, output.path, 0))
+            if filename == "ubuntu.img" { try verifyGPT(output) }
         }
     }
 
@@ -436,18 +505,32 @@ struct GuestDisk {
         guard replacements == 2 else {
             throw SetupError.message("The initial setup disk has an invalid account template.")
         }
-        if release == .freebsd {
-            let adminMarker = Data(("# UBUNTUIOS_ADMIN_SETUP_" + String(repeating: "X", count: 420)).utf8)
-            let config = """
+        let extraConfiguration: String
+        switch release {
+        case .freebsd:
+            extraConfiguration = """
                 - name: root
                   type: hash
                   password: '\(String(decoding: hashedPassword, as: UTF8.self))'
             #
             """
-            guard let range = seedImage.range(of: adminMarker), config.utf8.count <= adminMarker.count else {
-                throw SetupError.message("The FreeBSD administrator account could not be prepared.")
+        case .kali:
+            extraConfiguration = """
+            bootcmd:
+              - [rm, -f, /etc/systemd/system/getty@tty1.service.d/autologin.conf, /etc/systemd/system/serial-getty@.service.d/autologin.conf]
+              - [passwd, -l, root]
+              - [systemctl, daemon-reload]
+            #
+            """
+        default:
+            extraConfiguration = ""
+        }
+        if !extraConfiguration.isEmpty {
+            let adminMarker = Data(("# UBUNTUIOS_ADMIN_SETUP_" + String(repeating: "X", count: 420)).utf8)
+            guard let range = seedImage.range(of: adminMarker), extraConfiguration.utf8.count <= adminMarker.count else {
+                throw SetupError.message("The initial setup disk could not be prepared.")
             }
-            let padded = config.padding(toLength: adminMarker.count, withPad: " ", startingAt: 0)
+            let padded = extraConfiguration.padding(toLength: adminMarker.count, withPad: " ", startingAt: 0)
             seedImage.replaceSubrange(range, with: padded.utf8)
         }
         try seedImage.write(to: destination, options: .completeFileProtectionUntilFirstUserAuthentication)
@@ -461,6 +544,9 @@ struct GuestDisk {
     }
 
     func importDisk(_ picked: URL) throws {
+        guard !release.hasBuiltInInterface else {
+            throw SetupError.message("Install LineageOS from its guest card to prepare both disks.")
+        }
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
         try withStaging { stage in
@@ -532,7 +618,7 @@ struct GuestDisk {
     private func withStaging(_ prepare: (URL) throws -> Void) throws {
         try Task.checkCancellation()
         let files = FileManager.default
-        guard !files.fileExists(atPath: directory.path) else {
+        guard !hasFiles else {
             throw SetupError.message("This guest already has a disk.")
         }
         var stage = directory.deletingLastPathComponent().appending(path: ".lintra-\(UUID())", directoryHint: .isDirectory)

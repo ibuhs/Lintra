@@ -96,6 +96,7 @@ static uint64_t tick_locked(HvMachine *m, HvCpu *cpu) {
     hv_pl031_tick(b->rtc);
     if (b->poll) b->poll();
     hv_xhci_poll(b->usb);
+    hv_xhci_poll(b->camera_usb);
     hv_virtio_input_poll(b->keyboard);
     hv_virtio_input_poll(b->tablet);
     if (b->hda) hv_hda_poll(b->hda);
@@ -186,9 +187,10 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
     b->gpio = hv_pl061_create(m, b->gic, WINVIRT_GPIO_PA, WINVIRT_INTID_GPIO);
     hv_machine_add_mmio(m, WINVIRT_GED_PA, 0x1000, b, ged_read, ged_write, "acpi-ged");
 
-    b->fw_cfg = hv_fw_cfg_create(m, WINVIRT_FW_CFG_PA, (uint16_t)ncpus);
+    b->fw_cfg = hv_fw_cfg_create(m, WINVIRT_FW_CFG_PA, (uint16_t)b->ncpus);
+    if (!b->fw_cfg) return -1;
     b->fb = hv_fb_display_create(m, b->fw_cfg);
-    hv_acpi_build_and_register(b->fw_cfg, b->ncpus, ram_size, 0, 0);
+    if (hv_acpi_build_and_register(b->fw_cfg, b->ncpus, ram_size, 0, 0) != 0) return -1;
 
     /* 7. PCIe Root Complex (GPEX):
      *    Slot 0: Host Bridge (1b36:0008)
@@ -212,6 +214,33 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
 
     m->tick = tick;
     m->tick_opaque = b;
+    return 0;
+}
+
+int hv_winvirt_set_cpu_count(HvWinVirt *b, int ncpus) {
+    if (ncpus < 1 || ncpus > HV_MAX_CPUS) return -1;
+    if (ncpus == b->ncpus) return 0;
+
+    size_t dtb_size;
+    uint8_t *dtb = hv_fdt_build_virt(ncpus, WINVIRT_RAM_PA, b->ram_size, &dtb_size);
+    if (!dtb) return -1;
+
+    HvFwCfg replacement = {0};
+    int result = hv_acpi_build_and_register(&replacement, ncpus, b->ram_size, 0, 0);
+    if (result == 0) result = hv_fw_cfg_swap_files(b->fw_cfg, &replacement);
+    for (int i = 0; i < replacement.nfiles; i++) free(replacement.files[i].data);
+    if (result != 0) {
+        free(dtb);
+        return -1;
+    }
+
+    free(b->dtb);
+    b->dtb = dtb;
+    b->dtb_size = dtb_size;
+    hv_fw_cfg_set_cpus(b->fw_cfg, (uint16_t)ncpus);
+    for (int i = ncpus; i < b->ncpus; i++) b->m->cpus[i] = NULL;
+    b->ncpus = ncpus;
+    b->m->ncpus = ncpus;
     return 0;
 }
 

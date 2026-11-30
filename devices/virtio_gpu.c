@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "virtio_gpu.h"
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* VirtIO 1.2 §5.7, split queues and little-endian 2D commands. */
 enum {
@@ -27,6 +29,7 @@ enum {
     GPU_FORMAT_BGRX = 2,
     GPU_FLAG_FENCE = 1,
     GPU_FEATURE_EDID = 1 << 1,
+    GPU_EVENT_DISPLAY = 1,
     GPU_DEFAULT_WIDTH = 1280,
     GPU_DEFAULT_HEIGHT = 960,
     GPU_MAX_RESOURCES = 32,
@@ -66,6 +69,10 @@ typedef struct HvGpu {
     size_t allocated;
     uint32_t scanout_id;
     GpuRect scanout;
+    uint32_t width, height;
+    uint32_t edid_size;
+    bool disconnected;
+    uint64_t reconnect_after;
     uint8_t edid[EDID_BLOCK_COUNT * EDID_BLOCK_BYTES];
 } HvGpu;
 
@@ -108,7 +115,9 @@ static void make_timing_extension(uint8_t block[EDID_BLOCK_BYTES],
     checksum_edid_block(block);
 }
 
-static void make_edid(uint8_t edid[EDID_BLOCK_COUNT * EDID_BLOCK_BYTES]) {
+static void make_edid(HvGpu *gpu, bool single_mode) {
+    uint8_t *edid = gpu->edid;
+    memset(edid, 0, sizeof gpu->edid);
     const uint8_t magic[] = {0, 255, 255, 255, 255, 255, 255, 0};
     memcpy(edid, magic, sizeof magic);
     edid[8] = 0x55; /* Vendor code UBU */
@@ -123,15 +132,20 @@ static void make_edid(uint8_t edid[EDID_BLOCK_COUNT * EDID_BLOCK_BYTES]) {
     edid[22] = 19;
     edid[23] = 120; /* Gamma 2.2 */
     edid[24] = 0x06; /* sRGB and preferred timing */
+    memset(edid + 38, 1, 16);
+    detailed_timing(edid + 54, gpu->width, gpu->height);
+    if (single_mode) {
+        checksum_edid_block(edid);
+        gpu->edid_size = EDID_BLOCK_BYTES;
+        return;
+    }
     edid[35] = 0x01; /* 800 × 600 at 60 Hz */
     edid[36] = 0x08; /* 1024 × 768 at 60 Hz */
-    memset(edid + 38, 1, 16);
     const uint16_t standard_widths[] = {1152, 1440, 1600, 1920};
     for (size_t i = 0; i < sizeof standard_widths / sizeof standard_widths[0]; i++) {
         edid[38 + i * 2] = (uint8_t)(standard_widths[i] / 8 - 31);
         edid[39 + i * 2] = 0x40; /* 4:3 at 60 Hz */
     }
-    detailed_timing(edid + 54, GPU_DEFAULT_WIDTH, GPU_DEFAULT_HEIGHT);
     detailed_timing(edid + 72, 2048, 1536);
     detailed_timing(edid + 90, 2732, 2048);
     detailed_timing(edid + 108, 2752, 2064);
@@ -150,6 +164,53 @@ static void make_edid(uint8_t edid[EDID_BLOCK_COUNT * EDID_BLOCK_BYTES]) {
     make_timing_extension(edid + EDID_BLOCK_BYTES, portrait_modes, 6);
     make_timing_extension(edid + 2 * EDID_BLOCK_BYTES, phone_modes, 6);
     make_timing_extension(edid + 3 * EDID_BLOCK_BYTES, landscape_modes, 2);
+    gpu->edid_size = sizeof gpu->edid;
+}
+
+static void gpu_config_write(HvVirtio *v, uint32_t off, uint64_t val, unsigned size) {
+    if (off == 4 && size == 4 && (val & GPU_EVENT_DISPLAY)) {
+        v->config[0] &= ~GPU_EVENT_DISPLAY;
+        HvGpu *gpu = v->dev;
+        if (gpu->disconnected)
+            gpu->reconnect_after = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 500000000;
+    }
+}
+
+static void display_changed(HvVirtio *v) {
+    v->config[0] |= GPU_EVENT_DISPLAY;
+    hv_virtio_config_interrupt(v);
+}
+
+void hv_virtio_gpu_set_mode(HvVirtio *v, uint32_t width, uint32_t height) {
+    bool single_mode = width || height;
+    if (single_mode && !hv_fb_display_valid_size(width, height)) return;
+    if (!single_mode) {
+        width = GPU_DEFAULT_WIDTH;
+        height = GPU_DEFAULT_HEIGHT;
+    }
+    HvGpu *gpu = v->dev;
+    if (width == gpu->width && height == gpu->height &&
+        single_mode == (gpu->edid_size == EDID_BLOCK_BYTES)) return;
+
+    gpu->width = width;
+    gpu->height = height;
+    make_edid(gpu, single_mode);
+    if (v->status & 4) { /* DRIVER_OK */
+        if (gpu->disconnected) return;
+        /* Android's DRM composer picks the preferred mode when it binds a connector. */
+        if (single_mode && gpu->scanout_id) {
+            gpu->disconnected = true;
+            gpu->reconnect_after = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 2000000000;
+        }
+        display_changed(v);
+    }
+}
+
+void hv_virtio_gpu_poll(HvVirtio *v) {
+    HvGpu *gpu = v->dev;
+    if (!gpu->disconnected || clock_gettime_nsec_np(CLOCK_MONOTONIC) < gpu->reconnect_after) return;
+    gpu->disconnected = false;
+    display_changed(v);
 }
 
 static GpuResource *find_resource(HvGpu *gpu, uint32_t id) {
@@ -175,6 +236,8 @@ static void free_resource(HvGpu *gpu, GpuResource *res) {
 
 static void gpu_reset(HvVirtio *v) {
     HvGpu *gpu = v->dev;
+    v->config[0] = 0;
+    gpu->disconnected = false;
     for (size_t i = 0; i < GPU_MAX_RESOURCES; i++) free_resource(gpu, &gpu->resources[i]);
 }
 
@@ -320,9 +383,9 @@ static uint32_t gpu_control(HvVirtio *v, const HvVirtqElem *elem) {
     switch (request.type) {
     case GPU_GET_DISPLAY_INFO:
         response.header.type = GPU_DISPLAY_INFO;
-        response.display.heads[0].enabled = 1;
-        response.display.heads[0].rect.width = GPU_DEFAULT_WIDTH;
-        response.display.heads[0].rect.height = GPU_DEFAULT_HEIGHT;
+        response.display.heads[0].enabled = !gpu->disconnected;
+        response.display.heads[0].rect.width = gpu->width;
+        response.display.heads[0].rect.height = gpu->height;
         response_size = sizeof response.display;
         break;
     case GPU_GET_EDID: {
@@ -333,8 +396,8 @@ static uint32_t gpu_control(HvVirtio *v, const HvVirtqElem *elem) {
             break;
         }
         response.header.type = GPU_EDID;
-        response.edid.size = sizeof gpu->edid;
-        memcpy(response.edid.bytes, gpu->edid, sizeof gpu->edid);
+        response.edid.size = gpu->edid_size;
+        memcpy(response.edid.bytes, gpu->edid, gpu->edid_size);
         response_size = sizeof response.edid;
         break;
     }
@@ -411,10 +474,11 @@ HvVirtio *hv_virtio_gpu_create(HvMachine *m, HvPcie *bus, HvFbDisplay *display) 
     virtio->dev = gpu;
     virtio->notify = gpu_notify;
     virtio->on_reset = gpu_reset;
+    virtio->config_write = gpu_config_write;
     virtio->config_len = 16;
     virtio->config[8] = 1; /* num_scanouts */
     gpu->display = display;
-    make_edid(gpu->edid);
+    hv_virtio_gpu_set_mode(virtio, 0, 0);
     if (hv_pcie_attach(bus, &virtio->pci) < 0) {
         free(gpu);
         return NULL;
