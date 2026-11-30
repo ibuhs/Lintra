@@ -12,6 +12,11 @@
 </p>
 
 <p align="center">
+  Pinch to zoom the guest desktop and control it with touch or Apple Pencil.<br>
+  Share files and clipboard text between your device and the VM.
+</p>
+
+<p align="center">
   <strong><a href="https://discord.gg/Y5zKSrMETU">Join Discord</a></strong> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#arm64-guests">Guests</a> ·
