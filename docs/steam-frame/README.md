@@ -4,6 +4,24 @@ Lintra 1.5 can import an ARM64 SteamOS disk and boot it locally on iPhone or iPa
 
 Get the recovery image directly from Valve and review its terms before using it. Keep the archive and the prepared VM disk on your own devices. The Lintra releases contain the app only. [Valve’s Steam Frame download](https://store.steampowered.com/steamos/download/?ver=steamframe-qdl)
 
+## SteamOS on iPhone Duo
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <a href="../images/steamos-duo-laptop.webp"><img src="../images/steamos-duo-laptop.webp" alt="SteamOS KDE Plasma on a half-folded iPhone Duo with Lintra’s keyboard and trackpad below the hinge" width="220"></a>
+      <br><strong>KDE Plasma in laptop mode</strong>
+    </td>
+    <td align="center" valign="top">
+      <a href="../images/steamos-duo-controller.webp"><img src="../images/steamos-duo-controller.webp" alt="Steam Big Picture on an unfolded iPhone Duo mounted in a game controller" width="370"></a>
+      <br><strong>Big Picture with a controller</strong>
+      <br><br>
+      <a href="../images/steamos-big-picture.webp"><img src="../images/steamos-big-picture.webp" alt="Steam Big Picture showing the recent games row and Lintra’s RAM and thermal overlay" width="370"></a>
+      <br><strong>Steam Big Picture</strong>
+    </td>
+  </tr>
+</table>
+
 ## What you need
 
 - An iPhone, iPhone Duo, or iPad on iOS or iPadOS 26 or later with Lintra 1.5 signed and JIT enabled. [Lintra setup](../../README.md#getting-started) · [Signing options](../../README.md#build-unsigned-release-ipas)

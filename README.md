@@ -59,6 +59,26 @@
 
 The first photo shows Ubuntu Desktop on a physical iPhone Duo. Select any image to view it at full size.
 
+### SteamOS on iPhone Duo
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/images/steamos-duo-laptop.webp"><img src="docs/images/steamos-duo-laptop.webp" alt="SteamOS KDE Plasma on a half-folded iPhone Duo with Lintra’s keyboard and trackpad below the hinge" width="260"></a>
+      <br><strong>KDE Plasma in laptop mode</strong>
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/images/steamos-duo-controller.webp"><img src="docs/images/steamos-duo-controller.webp" alt="Steam Big Picture on an unfolded iPhone Duo mounted in a game controller" width="260"></a>
+      <br><strong>Big Picture with a controller</strong>
+      <br><br>
+      <a href="docs/images/steamos-big-picture.webp"><img src="docs/images/steamos-big-picture.webp" alt="Steam Big Picture showing the recent games row and Lintra’s RAM and thermal overlay" width="260"></a>
+      <br><strong>Steam Big Picture</strong>
+    </td>
+  </tr>
+</table>
+
+[SteamOS setup guide](docs/steam-frame/README.md)
+
 <details>
 <summary>Earlier console and desktop captures</summary>
 
