@@ -1,0 +1,40 @@
+diff --git a/src/mesa/util/anon_file.c b/src/mesa/util/anon_file.c
+--- a/src/mesa/util/anon_file.c
++++ b/src/mesa/util/anon_file.c
+@@ -35,6 +35,10 @@
+ #include <string.h>
+ #include <unistd.h>
+ 
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++
+ #if defined(HAVE_MEMFD_CREATE) || defined(__FreeBSD__) ||                      \
+     defined(__OpenBSD__) || defined(__APPLE__)
+ #include <sys/mman.h>
+@@ -136,6 +140,25 @@ os_create_anonymous_file(off_t size, const char *debug_name)
+    fd = syscall(SYS_memfd_create, debug_name, MFD_CLOEXEC | MFD_ALLOW_SEALING);
+ #elif defined(__FreeBSD__)
+    fd = shm_open(SHM_ANON, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
++#elif defined(__APPLE__) && TARGET_OS_IPHONE
++   /* The Venus worker stays inside the app. Use an anonymous container file
++    * so SCM_RIGHTS works without a named POSIX shm or app group entitlement. */
++   const char *directory = getenv("TMPDIR");
++   if (!directory || !directory[0]) {
++      errno = ENOENT;
++      return -1;
++   }
++   char *name = NULL;
++   if (asprintf(&name, "%s/lintra-venus-XXXXXX", directory) < 0)
++      return -1;
++   fd = mkstemp(name);
++   if (fd >= 0 && (unlink(name) || fcntl(fd, F_SETFD, FD_CLOEXEC))) {
++      int saved_errno = errno;
++      close(fd);
++      fd = -1;
++      errno = saved_errno;
++   }
++   free(name);
+ #elif defined(__APPLE__)
+    /* Under App Sandbox a shm name must live in the app group container, i.e.
+     * be prefixed with the group identifier instead of '/'; anything else is

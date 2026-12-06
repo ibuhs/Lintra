@@ -6,16 +6,19 @@
 
 #include "pcie.h"
 #include "usb_camera.h"
+#include "virtio_input.h"
 
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
+   - Port 3: USB HID Gamepad
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_PORTS 2
+#define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
+#define HV_XHCI_GAMEPAD_REPORT_BYTES 13
 
 typedef struct HvXhciRing {
     uint64_t dequeue; /* guest PA of the next TRB */
@@ -24,7 +27,7 @@ typedef struct HvXhciRing {
 
 typedef struct HvXhciSlot {
     int used;
-    int port;         /* 1 = keyboard, 2 = tablet */
+    int port;         /* root hub port number */
     uint8_t configured;
     uint8_t protocol; /* 0 = boot, 1 = report */
     uint8_t idle;
@@ -53,6 +56,7 @@ typedef struct HvXhci {
     HvXhciSlot slots[HV_XHCI_SLOTS + 1];
     int kbd_slot;
     int tab_slot;
+    int gamepad_slot;
     int camera_slot;
     HvUsbCamera *camera;
     atomic_bool camera_connected;
@@ -66,6 +70,9 @@ typedef struct HvXhci {
     uint8_t tab_reports[HV_XHCI_REPORTS][6];
     uint32_t thead, ttail;
     uint8_t tab_state[6];
+    uint8_t gamepad_reports[HV_XHCI_REPORTS][HV_XHCI_GAMEPAD_REPORT_BYTES];
+    uint32_t gamepad_head, gamepad_tail;
+    uint8_t gamepad_state[HV_XHCI_GAMEPAD_REPORT_BYTES];
 
     uint64_t delivered;
 } HvXhci;
@@ -79,7 +86,10 @@ void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down);
 uint16_t hv_key_hid_to_linux(uint8_t usage);
 /* Any thread: USB HID Absolute Tablet event (x, y in 0..32767; buttons bit0=L, bit1=R, bit2=M; wheel -127..127). */
 void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t wheel);
-/* CPU thread: hand waiting keyboard & tablet reports to the guest. */
+/* Any thread: send a full state or release all controls on the gamepad port. */
+void hv_xhci_gamepad(HvXhci *x, const HvVInputGamepadFrame *frame);
+void hv_xhci_reset_gamepad(HvXhci *x);
+/* CPU thread: hand queued USB reports to the guest. */
 void hv_xhci_poll(HvXhci *x);
 
 #endif

@@ -52,6 +52,7 @@ typedef struct HvVirtio {
    modern 0x1af4:0x1040+id and may be changed afterwards. */
 void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_code, int nq, uint64_t features);
 void hv_virtio_reset(HvVirtio *v);
+void hv_virtio_add_shm_cap(HvVirtio *v, uint8_t bar, uint8_t region, uint64_t size);
 
 /* 1 and an element if the driver made one available, 0 if not, -1 if the ring is broken. */
 int hv_virtq_pop(HvVirtio *v, int q, HvVirtqElem *e);

@@ -36,6 +36,7 @@
 		8B7F763774B43FDF5E551059 /* UbuntuiOSJITHelper.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = F8FD44C95C225720843D37F7 /* UbuntuiOSJITHelper.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		98097A0B3508972F8FAB1736 /* CloudImage.c in Sources */ = {isa = PBXBuildFile; fileRef = 5CC051A47CD6632E2A8B7D4C /* CloudImage.c */; };
 		9AAF6A1E470CD78EBE9A7FE6 /* UbuntuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1032AEA76928653AB9BC19E3 /* UbuntuModel.swift */; };
+		9CCC853BCF92776DF631437C /* GameController.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9ED91A1297D9F4FBD862AC8D /* GameController.framework */; };
 		9ED395A6AAA319ECD8B57C53 /* henge-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = 9DB59B0AD1AE16A939720976 /* henge-jit.js */; };
 		A34B96C03A496A7DBA538DC7 /* CFNetwork.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D83BFBA55FA43FA44AB1ECBB /* CFNetwork.framework */; };
 		A46CE093B2EFAD0D4B797D53 /* GuestDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B40B9E2B0432471DEA75885 /* GuestDisk.swift */; };
@@ -52,6 +53,7 @@
 		DD52455E6380F545CDF996C5 /* DesktopTrackpad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8520633C5435AD507FA19882 /* DesktopTrackpad.swift */; };
 		E57E6D7DF62CB9E00B8CF1E2 /* Seed.iso in Resources */ = {isa = PBXBuildFile; fileRef = 85A86C1FA8840B579E2F310C /* Seed.iso */; };
 		F685643E0B5582343D179644 /* StikJIT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CA76532BCC30CDBB4873FFC0 /* StikJIT-LICENSE.txt */; };
+		F7C0788B9E5982EB64926F5E /* GuestGamepad.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593CA8234C58EF8293518CA /* GuestGamepad.swift */; };
 		F9CBB9ABCB92A2B41FD325D2 /* idevice-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2E07492AA4EF2963DF74C049 /* idevice-LICENSE.txt */; };
 		FC2060742C16ED4ED5C82DB5 /* UbuntuVM.c in Sources */ = {isa = PBXBuildFile; fileRef = 3F827962899DAB9C986CDDF6 /* UbuntuVM.c */; };
 /* End PBXBuildFile section */
@@ -123,6 +125,7 @@
 		8B40B9E2B0432471DEA75885 /* GuestDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestDisk.swift; sourceTree = "<group>"; };
 		9DA9001D831690337A8BE407 /* LocalDevicePairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDevicePairing.swift; sourceTree = "<group>"; };
 		9DB59B0AD1AE16A939720976 /* henge-jit.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "henge-jit.js"; sourceTree = "<group>"; };
+		9ED91A1297D9F4FBD862AC8D /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
 		B039BB98945888ADA744C00A /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		B3FAECF88F056696E95338D1 /* winios_brk.S */ = {isa = PBXFileReference; path = winios_brk.S; sourceTree = "<group>"; };
 		B5B5E5E1000358BC5F1B393F /* UbuntuNative.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UbuntuNative.h; sourceTree = "<group>"; };
@@ -130,6 +133,7 @@
 		B9D30AEC6560302F2BE7E1EF /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		BBB31DD9C5A4E1B22953AD29 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BE7AE78C386A38E6256F1AA1 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		C593CA8234C58EF8293518CA /* GuestGamepad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestGamepad.swift; sourceTree = "<group>"; };
 		CA76532BCC30CDBB4873FFC0 /* StikJIT-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "StikJIT-LICENSE.txt"; sourceTree = "<group>"; };
 		D83BFBA55FA43FA44AB1ECBB /* CFNetwork.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CFNetwork.framework; path = System/Library/Frameworks/CFNetwork.framework; sourceTree = SDKROOT; };
 		DDD41918EBC6D60CC6A35CAB /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
@@ -161,6 +165,7 @@
 				BB735072704E442DD9D03DE3 /* libz.tbd in Frameworks */,
 				DA043102D59276FEB7652222 /* AudioToolbox.framework in Frameworks */,
 				D610A732153B88B60C0CA371 /* AVFoundation.framework in Frameworks */,
+				9CCC853BCF92776DF631437C /* GameController.framework in Frameworks */,
 				28AE5894875D8BA75B9D0F6C /* Metal.framework in Frameworks */,
 				44F81E11872DCD7A94089C73 /* QuartzCore.framework in Frameworks */,
 				5DF280AC86388CC9260E68C2 /* CoreGraphics.framework in Frameworks */,
@@ -178,6 +183,7 @@
 				79C626643087767141655338 /* DesktopScreen.swift */,
 				8520633C5435AD507FA19882 /* DesktopTrackpad.swift */,
 				8B40B9E2B0432471DEA75885 /* GuestDisk.swift */,
+				C593CA8234C58EF8293518CA /* GuestGamepad.swift */,
 				827675D0A7149042755854F9 /* GuestPassword.swift */,
 				17ED86061EA7490790B70DFC /* GuestSharing.swift */,
 				6BA1B80128F604B1A714CE23 /* JITHelperSession.swift */,
@@ -209,6 +215,7 @@
 				3E2B890031FF0E2E34182A8D /* AVFoundation.framework */,
 				D83BFBA55FA43FA44AB1ECBB /* CFNetwork.framework */,
 				845CD7E077EFF704C3AFF607 /* CoreGraphics.framework */,
+				9ED91A1297D9F4FBD862AC8D /* GameController.framework */,
 				DF5F673CAB1CF89885223969 /* ImageIO.framework */,
 				B039BB98945888ADA744C00A /* libz.tbd */,
 				DF1660DA01870A56C1979890 /* Metal.framework */,
@@ -411,6 +418,7 @@
 				BC2D6118F6FA1AC7D621D5E0 /* DesktopScreen.swift in Sources */,
 				DD52455E6380F545CDF996C5 /* DesktopTrackpad.swift in Sources */,
 				A46CE093B2EFAD0D4B797D53 /* GuestDisk.swift in Sources */,
+				F7C0788B9E5982EB64926F5E /* GuestGamepad.swift in Sources */,
 				59E63D0E3905EF1437C6DEA2 /* GuestPassword.swift in Sources */,
 				CA9356DC711748A1CE1FDC1C /* GuestSharing.swift in Sources */,
 				351E690B819FC81E02E430DA /* JITHelperSession.swift in Sources */,
@@ -485,7 +493,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -504,7 +512,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -657,7 +665,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -670,7 +678,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

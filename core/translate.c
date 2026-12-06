@@ -1535,6 +1535,12 @@ static int translate_counter(Emit *e, uint32_t insn) {
 }
 
 static int translate_sysreg_inline(Emit *e, uint32_t insn) {
+    if (insn == 0xd500401fu) { /* CFINV: invert only the live carry flag, even without host FlagM. */
+        put(e, 0xd53b420fu); /* mrs x15, nzcv */
+        put(e, 0xd26301efu); /* eor x15, x15, #0x20000000 */
+        put(e, 0xd51b420fu); /* msr nzcv, x15 */
+        return 1;
+    }
     if (((insn >> 19) & 3) == 0) return 0; /* MSR (immediate) */
     int read = (insn >> 21) & 1, rt = insn & 0x1f;
     uint32_t reg = (insn >> 5) & 0xffff;

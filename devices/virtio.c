@@ -162,6 +162,21 @@ void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_cod
     hv_virtio_reset(v);
 }
 
+void hv_virtio_add_shm_cap(HvVirtio *v, uint8_t bar, uint8_t region, uint64_t size) {
+    /* The optional shared-memory capability follows the 20-byte notify
+       capability. Its high offset and length dwords extend virtio_pci_cap. */
+    v->pci.config[0x71] = 0x88;
+    uint8_t *cap = v->pci.config + 0x88;
+    cap[0] = 0x09;
+    cap[2] = 24;
+    cap[3] = 8; /* VIRTIO_PCI_CAP_SHARED_MEMORY_CFG */
+    cap[4] = bar;
+    cap[5] = region;
+    uint32_t length_low = (uint32_t)size, length_high = size >> 32;
+    memcpy(cap + 12, &length_low, sizeof length_low);
+    memcpy(cap + 20, &length_high, sizeof length_high);
+}
+
 void hv_virtio_interrupt(HvVirtio *v) {
     v->isr |= 1;
     hv_pci_set_intx(&v->pci, 1);

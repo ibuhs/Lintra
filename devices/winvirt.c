@@ -99,6 +99,7 @@ static uint64_t tick_locked(HvMachine *m, HvCpu *cpu) {
     hv_xhci_poll(b->camera_usb);
     hv_virtio_input_poll(b->keyboard);
     hv_virtio_input_poll(b->tablet);
+    hv_virtio_input_poll(b->gamepad);
     if (b->hda) hv_hda_poll(b->hda);
     if (b->snd) hv_virtio_snd_poll(b->snd);
     return deadline;

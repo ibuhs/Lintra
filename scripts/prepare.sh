@@ -45,6 +45,26 @@ cp Resources/GuestDesktopMedia.sh "$seed_dir/desktop/guest-desktop-media.sh"
 cp Resources/RenameGuestAccount.sh "$seed_dir/desktop/rename-account.sh"
 cp Resources/ResizeDesktop.py "$seed_dir/desktop/resize-desktop.py"
 hdiutil makehybrid -iso -joliet -default-volume-name UBUNTUIOSGUI -o "$seed_dir/Desktop.iso" "$seed_dir/desktop" >/dev/null
+python3 - "$seed_dir/Desktop.iso" Resources/ResizeSteamFrameDisk.sh <<'PYTHON'
+from pathlib import Path
+import io
+import sys
+import tarfile
+
+sector = 4096
+script = Path(sys.argv[2]).read_bytes()
+archive = io.BytesIO()
+entry = tarfile.TarInfo("resize-steam-frame-disk.sh")
+entry.size = len(script)
+with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+    tar.addfile(entry, io.BytesIO(script))
+if not script or len(archive.getbuffer()) > 6 * sector:
+    raise SystemExit("SteamOS resize helper does not fit in the setup disk system area")
+with open(sys.argv[1], "r+b") as disk:
+    # Sectors 0 and 1 contain the desktop flag and display resize record.
+    disk.seek(2 * sector)
+    disk.write(archive.getbuffer())
+PYTHON
 mv "$seed_dir/Desktop.iso" Resources/Desktop.iso
 
 if [[ ! -f ios/deps/lib/libslirp.a || ! -f ios/deps/lib/liblzma.a ||

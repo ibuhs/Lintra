@@ -35,6 +35,15 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict>
+			<key>ProfileName</key>
+			<string>ExtendedGamepad</string>
+		</dict>
+	</array>
+	<key>GCSupportsControllerUserInteraction</key>
+	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -44,10 +53,10 @@
 		<string>_remotepairing._tcp</string>
 		<string>_remotepairing-pairable-host._tcp</string>
 	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Lintra uses your iPhone’s local developer connection to enable on-device ARM64 compilation.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Lintra shares your camera with LineageOS when you turn on Share Camera in the session menu.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lintra uses your iPhone’s local developer connection to enable on-device ARM64 compilation.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Lintra shares your microphone with LineageOS when you turn on Share Microphone in the session menu.</string>
 	<key>UIBackgroundModes</key>

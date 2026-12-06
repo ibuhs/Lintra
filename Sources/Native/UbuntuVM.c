@@ -20,14 +20,18 @@ uint64_t ubuntu_app_memory_bytes(void) {
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #define CONSOLE_BUFFER (128u * 1024u)
 #define INPUT_BUFFER (16u * 1024u)
-#define GUEST_RAM_MB 1536u
+/* Leave room for the JIT, display surfaces, and I/O while the guest fills its RAM. */
+#define HOST_RAM_RESERVE_MB 1536u
 
 static _Atomic bool running;
 static _Atomic int last_exit;
 static bool configured;
+static bool configured_auto_ram;
+static uint32_t configured_ram_mb;
 static char active_disk[PATH_MAX];
 static os_unfair_lock console_lock = OS_UNFAIR_LOCK_INIT;
 static uint8_t console[CONSOLE_BUFFER];
@@ -96,43 +100,92 @@ bool ubuntu_debugger_attached(void) { return winios_jit_is_debugger_attached(); 
 bool ubuntu_enable_jit(void) { return winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, true); }
 const char *ubuntu_jit_status(void) { return winios_jit_status_text(); }
 
+uint32_t ubuntu_available_guest_ram_mb(void) {
+    size_t available_mb = winios_available_memory_bytes() >> 20;
+    if (available_mb <= HOST_RAM_RESERVE_MB + UBUNTU_DEFAULT_GUEST_RAM_MB) {
+        return UBUNTU_DEFAULT_GUEST_RAM_MB;
+    }
+    available_mb -= HOST_RAM_RESERVE_MB;
+    available_mb -= available_mb % UBUNTU_GUEST_RAM_STEP_MB;
+    return available_mb > UBUNTU_MAX_GUEST_RAM_MB ? UBUNTU_MAX_GUEST_RAM_MB : (uint32_t)available_mb;
+}
+
+uint32_t ubuntu_configured_guest_ram_mb(void) { return configured_ram_mb; }
+
 bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *secondary, bool secondary_writable,
-                  const char *desktop_media, bool firmware_desktop, bool virtio_storage, bool android_guest,
+                  const char *desktop_media, bool firmware_desktop, bool usb_input, bool virtio_storage, bool android_guest,
+                  bool steam_performance, bool playback_audio, uint32_t ram_mb,
                   const char *share_dir, const char *share_sock, const char *share_page,
                   char *error, size_t error_size) {
     if (atomic_load(&running) || !ubuntu_jit_available()) return false;
-    const int cpu_count = android_guest ? 2 : 1;
+    bool automatic = ram_mb == UBUNTU_AUTO_GUEST_RAM;
+    uint32_t available_mb = configured ? configured_ram_mb : ubuntu_available_guest_ram_mb();
+    if (automatic) {
+        ram_mb = available_mb < UBUNTU_MAX_AUTO_GUEST_RAM_MB ? available_mb : UBUNTU_MAX_AUTO_GUEST_RAM_MB;
+    }
+    if (ram_mb < UBUNTU_DEFAULT_GUEST_RAM_MB || ram_mb > UBUNTU_MAX_GUEST_RAM_MB) {
+        snprintf(error, error_size, "Choose a guest memory size from 1.5 to 8 GiB.");
+        return false;
+    }
+    if (configured && (ram_mb != configured_ram_mb || (automatic && !configured_auto_ram))) {
+        snprintf(error, error_size, "Close and reopen Lintra to apply the guest memory size.");
+        return false;
+    }
+    const int cpu_count = android_guest || steam_performance ? 2 : 1;
 
     os_unfair_lock_lock(&console_lock);
     input_start = input_length = console_start = console_length = 0;
     os_unfair_lock_unlock(&console_lock);
     if (!configured) {
         WinIosDualMapping jit = winios_jit_mapping();
-        uint64_t ram_bytes = 0;
-        void *ram = winios_jit_guest_ram(&ram_bytes);
+        uint64_t ram_bytes = (uint64_t)ram_mb << 20;
+        void *ram = NULL;
+        if (ram_mb > UBUNTU_DEFAULT_GUEST_RAM_MB) {
+            if (ram_mb > available_mb) {
+                snprintf(error, error_size,
+                         "Lintra can currently allocate up to %.1f GiB for the guest. Choose Auto or a smaller size in Settings.",
+                         available_mb / 1024.0);
+                return false;
+            }
+            ram = mmap(NULL, ram_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+            if (ram == MAP_FAILED) {
+                snprintf(error, error_size, "iOS could not allocate the selected guest memory.");
+                return false;
+            }
+        } else {
+            uint64_t reserved_bytes = 0;
+            void *reserved_ram = winios_jit_guest_ram(&reserved_bytes);
+            if (reserved_bytes >= ram_bytes) ram = reserved_ram;
+        }
         HvWinVmConfig configuration = {
             .code_fd = firmware, .vars_fd = vars, .disk0 = disk, .disk1 = secondary, .disk1_writable = secondary_writable,
-            .desktop_media = desktop_media, .firmware_desktop = firmware_desktop, .virtio_storage = virtio_storage,
+            .desktop_media = desktop_media, .firmware_desktop = firmware_desktop,
+            .usb_input = usb_input, .virtio_storage = virtio_storage,
             .touchscreen = android_guest,
             .android_media = android_guest,
             .share_dir = share_dir, .share_sock = share_sock, .share_page = share_page,
-            .ncpus = cpu_count, .ram_mb = GUEST_RAM_MB,
+            .ncpus = cpu_count, .ram_mb = ram_mb,
             .jit_bytes = jit.size, .jit_rx = jit.rx_addr, .jit_rw = jit.rw_addr,
-            .prealloc_ram = ram_bytes >= ((uint64_t)GUEST_RAM_MB << 20) ? ram : NULL
+            .prealloc_ram = ram
         };
-        if (hv_winvm_create(&configuration, error, error_size) != 0) return false;
+        if (hv_winvm_create(&configuration, error, error_size) != 0) {
+            if (ram_mb > UBUNTU_DEFAULT_GUEST_RAM_MB) munmap(ram, ram_bytes);
+            return false;
+        }
         HvWinVirt *board = hv_winvm_board();
         board->uart->output = console_output;
         poll_devices = board->poll;
         board->poll = poll_console;
         configured = true;
+        configured_auto_ram = automatic;
+        configured_ram_mb = ram_mb;
         strlcpy(active_disk, disk, sizeof active_disk);
     } else {
         if (hv_winvm_set_cpu_count(cpu_count) != 0) {
             strlcpy(error, "Cannot configure the guest’s virtual CPUs.", error_size);
             return false;
         }
-        if (hv_winvm_set_firmware_desktop(firmware_desktop) != 0) {
+        if (hv_winvm_set_desktop_devices(firmware_desktop, usb_input) != 0) {
             strlcpy(error, "Cannot create the virtual USB keyboard and tablet.", error_size);
             return false;
         }
@@ -149,7 +202,9 @@ bool ubuntu_start(const char *firmware, const char *vars, const char *disk, cons
         }
         hv_winvm_prepare_restart();
     }
-    if (!android_guest) hv_winvm_request_display_mode(0, 0);
+    if (steam_performance) hv_winvm_request_display_mode(800, 600);
+    else if (!android_guest) hv_winvm_request_display_mode(0, 0);
+    hv_winvm_set_audio_output(playback_audio);
     /* Older guest installs still draw to the firmware framebuffer. */
     hv_winvm_prefer_virtual_display(0);
     hv_share_set_transfer_active(hv_winvm_share_up());
@@ -193,6 +248,22 @@ void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel) {
     if (atomic_load(&running)) hv_winvm_tablet(x, y, buttons, wheel);
 }
 
+void ubuntu_gamepad_state(uint32_t buttons, int16_t left_x, int16_t left_y,
+                         int16_t right_x, int16_t right_y, uint8_t left_trigger,
+                         uint8_t right_trigger, int8_t hat_x, int8_t hat_y) {
+    if (!atomic_load(&running)) return;
+    HvVInputGamepadFrame frame = {
+        .buttons = buttons,
+        .left_x = left_x, .left_y = left_y,
+        .right_x = right_x, .right_y = right_y,
+        .left_trigger = left_trigger, .right_trigger = right_trigger,
+        .dpad_x = hat_x, .dpad_y = hat_y,
+    };
+    hv_winvm_gamepad(&frame);
+}
+
+void ubuntu_gamepad_reset(void) { if (atomic_load(&running)) hv_winvm_reset_gamepad(); }
+
 void ubuntu_shutdown(void) { if (atomic_load(&running)) hv_winvm_power_button(); }
 void ubuntu_force_stop(void) { if (atomic_load(&running)) hv_winvm_stop(); }
 void ubuntu_checkpoint(void) { if (atomic_load(&running)) hv_winvm_flush_disks(); }
@@ -205,8 +276,11 @@ bool ubuntu_jit_available(void) { return false; }
 bool ubuntu_debugger_attached(void) { return false; }
 bool ubuntu_enable_jit(void) { return false; }
 const char *ubuntu_jit_status(void) { return "Run the ARM64 guest on a physical iPhone or iPad."; }
+uint32_t ubuntu_available_guest_ram_mb(void) { return UBUNTU_DEFAULT_GUEST_RAM_MB; }
+uint32_t ubuntu_configured_guest_ram_mb(void) { return 0; }
 bool ubuntu_start(const char *f, const char *v, const char *d, const char *s, bool writable,
-                  const char *m, bool usb, bool virtio, bool android,
+                  const char *m, bool firmware_desktop, bool usb, bool virtio, bool android,
+                  bool steam_performance, bool playback_audio, uint32_t ram_mb,
                   const char *share_dir, const char *share_sock, const char *share_page, char *e, size_t n) { return false; }
 bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size) { return true; }
 void ubuntu_set_display_layer(void *layer, bool fill) {}
@@ -222,6 +296,10 @@ bool ubuntu_display_size(uint32_t *width, uint32_t *height) { return false; }
 void ubuntu_prefer_virtual_display(bool prefer) {}
 void ubuntu_desktop_key(uint8_t usage, bool pressed) {}
 void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel) {}
+void ubuntu_gamepad_state(uint32_t buttons, int16_t left_x, int16_t left_y,
+                         int16_t right_x, int16_t right_y, uint8_t left_trigger,
+                         uint8_t right_trigger, int8_t hat_x, int8_t hat_y) {}
+void ubuntu_gamepad_reset(void) {}
 void ubuntu_shutdown(void) {}
 void ubuntu_force_stop(void) {}
 void ubuntu_checkpoint(void) {}

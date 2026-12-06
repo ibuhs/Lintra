@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import CryptoKit
+import Darwin
 import Foundation
 import Network
 import ZIPFoundation
@@ -64,6 +65,7 @@ enum DesktopSetupOption: String, CaseIterable {
 }
 
 enum GuestRelease: String, CaseIterable, Identifiable {
+    case steamFrame
     case noble = "24.04"
     case resolute = "26.04"
     case debian, fedora, alpine, freebsd, armbian, centos, arch, kali, lineageOS
@@ -73,6 +75,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
     var isUbuntu: Bool { self == .noble || self == .resolute }
     var usesFirstBootWizard: Bool { self == .armbian }
     var hasBuiltInInterface: Bool { self == .lineageOS }
+    var supportsDesktop: Bool { self == .steamFrame || !desktopOptions.isEmpty }
     var name: String {
         switch self {
         case .noble, .resolute: "Ubuntu \(version)"
@@ -85,6 +88,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .arch: "Arch Linux ARM"
         case .kali: "Kali Linux"
         case .lineageOS: "LineageOS"
+        case .steamFrame: "SteamOS"
         }
     }
     var title: String {
@@ -102,13 +106,16 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .centos: "CentOSLogo"
         case .arch: "ArchLinuxARMLogo"
         case .kali: "KaliLogo"
+        case .steamFrame: "SteamLogo"
         case .lineageOS: nil
         }
     }
+    var fallbackSymbol: String { self == .steamFrame ? "gamecontroller" : "apps.iphone" }
     var directoryName: String {
         switch self {
         case .noble: "Ubuntu"
         case .resolute: "Ubuntu-26.04"
+        case .steamFrame: "Steam-Frame-OS"
         default: name.replacingOccurrences(of: " ", with: "-")
         }
     }
@@ -122,7 +129,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         case .centos: "cloud-user"
         case .arch: "alarm"
         case .kali: "kali"
-        case .lineageOS: ""
+        case .lineageOS, .steamFrame: ""
         }
     }
     var desktopPreference: String {
@@ -136,7 +143,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
         switch self {
         case .noble: [.xfce, .gnome]
         case .resolute, .centos: [.gnome]
-        case .lineageOS: []
+        case .lineageOS, .steamFrame: []
         default: [.xfce]
         }
     }
@@ -189,7 +196,7 @@ enum GuestRelease: String, CaseIterable, Identifiable {
                 base: "https://cloud.centos.org/centos/10-stream/aarch64/images/",
                 filename: image, manifest: "\(image).SHA256SUM"
             )
-        case .arch:
+        case .arch, .steamFrame:
             return nil
         case .kali:
             return GuestImage(
@@ -294,9 +301,11 @@ struct GuestDisk {
     var seed: URL { directory.appending(path: "seed.iso") }
     var userDataDisk: URL { directory.appending(path: "userdata.img") }
     private var usernameFile: URL { directory.appending(path: "username") }
+    private var steamFrameResizeMarker: URL { directory.appending(path: "resize-home.pending") }
     static let desktopMedia = URL.applicationSupportDirectory.appending(path: "UbuntuDesktop.iso")
     static let pairing = URL.applicationSupportDirectory.appending(path: "DevicePairing.plist")
     static let size: UInt64 = 16 << 30
+    static let steamFrameDiskSizeOptionsGiB = [32, 48, 64, 96, 128, 192, 256, 384, 512]
 
     var hasFiles: Bool { FileManager.default.fileExists(atPath: directory.path) }
 
@@ -304,6 +313,71 @@ struct GuestDisk {
         let files = FileManager.default
         return files.fileExists(atPath: disk.path) && files.fileExists(atPath: vars.path)
             && (!release.hasBuiltInInterface || files.fileExists(atPath: userDataDisk.path))
+    }
+
+    var steamFrameDiskSizeBytes: UInt64? {
+        var info = stat()
+        guard release == .steamFrame, lstat(disk.path, &info) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG, info.st_size > 0 else { return nil }
+        return UInt64(info.st_size)
+    }
+
+    var steamFrameDiskResizePending: Bool {
+        release == .steamFrame && FileManager.default.fileExists(atPath: steamFrameResizeMarker.path)
+    }
+
+    func clearSteamFrameDiskResizePending() throws {
+        if steamFrameDiskResizePending { try FileManager.default.removeItem(at: steamFrameResizeMarker) }
+    }
+
+    // The caller detaches the stopped VM first. Reopening its disk refreshes the virtual capacity.
+    @discardableResult
+    func growSteamFrameDisk(toGiB sizeGiB: Int) throws -> UInt64 {
+        guard release == .steamFrame && isInstalled else {
+            throw SetupError.message("Install SteamOS before increasing its storage.")
+        }
+        guard Self.steamFrameDiskSizeOptionsGiB.contains(sizeGiB) else {
+            throw SetupError.message("Choose one of the available SteamOS disk sizes.")
+        }
+
+        let size = UInt64(sizeGiB) << 30
+        let fd = Darwin.open(disk.path, O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { _ = Darwin.close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            throw SetupError.message("The SteamOS disk is in use. Try again after it has stopped.")
+        }
+
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1,
+              info.st_size >= 1024, info.st_size.isMultiple(of: 512) else {
+            throw SetupError.message("The SteamOS disk is not a regular raw disk image.")
+        }
+        guard size >= UInt64(info.st_size) else {
+            throw SetupError.message("Choose a size at least as large as the existing disk.")
+        }
+
+        var signature = [UInt8](repeating: 0, count: 8)
+        let count = signature.withUnsafeMutableBytes { pread(fd, $0.baseAddress, $0.count, 512) }
+        guard count >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard count == signature.count, signature.elementsEqual("EFI PART".utf8) else {
+            throw SetupError.message("The SteamOS disk does not have a valid GPT header.")
+        }
+
+        if size > UInt64(info.st_size) {
+            let alreadyPending = steamFrameDiskResizePending
+            try Data("resize /home\n".utf8).write(to: steamFrameResizeMarker,
+                                                   options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            // ftruncate keeps the original inode and leaves the added space sparse.
+            if ftruncate(fd, off_t(size)) != 0 {
+                let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                if !alreadyPending { try? clearSteamFrameDiskResizePending() }
+                throw error
+            }
+        }
+        guard fsync(fd) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return size
     }
 
     var savedUsername: String? {
@@ -364,6 +438,26 @@ struct GuestDisk {
         """
         let completion = " || printf '\\nUBUNTUIOS_RENAME_\(id.uuidString)=1\\n'"
         return privilegedConsoleCommand(privileged, argument: #" lintra "$(tty)""#, completion: completion)
+    }
+
+    static func steamFrameDiskResizeCommand(id: UUID) -> String {
+        // Steam Frame OS lacks ISO 9660 support. Read the helper from the setup disk's system area.
+        let privileged = #"""
+        volume=;
+        for serial in /sys/class/nvme/nvme*/serial; do
+            [ -r "$serial" ] && read -r media_serial < "$serial" || continue;
+            [ "$media_serial" = UBUNTUIOSGUI ] || continue;
+            volume=/dev/$(basename "$(dirname "$serial")")n1;
+            break;
+        done;
+        [ -b "$volume" ] || { echo "Lintra could not find the SteamOS disk setup media."; exit 1; };
+        script=$(mktemp) || exit;
+        trap 'rm -f -- "$script"' EXIT;
+        dd if="$volume" bs=4096 skip=2 count=6 status=none | tar -xOf - resize-steam-frame-disk.sh > "$script" &&
+            [ -s "$script" ] && /bin/sh "$script"
+        """#
+        let completion = " ; result=$?; printf '\\nLINTRA_STEAM_DISK_\(id.uuidString)=%d\\n' \"$result\""
+        return privilegedConsoleCommand(privileged, completion: completion)
     }
 
     private static func setupMediaMount(for release: GuestRelease) -> String {

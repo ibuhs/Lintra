@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<'EOF'
+Mount Steam Frame's persistent /var and set up a writable /etc overlay
+when booting Valve's recovery image as a Lintra virtual machine.
+EOF
+}

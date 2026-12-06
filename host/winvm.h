@@ -26,6 +26,7 @@ typedef struct HvWinVmConfig {
     int no_net;
     int enable_sound;
     int firmware_desktop;
+    int usb_input;
     int virtio_storage;
     int touchscreen;
     int android_media;
@@ -39,11 +40,13 @@ int hv_winvm_set_cpu_count(int count);
 /* Replace the guest's files after it stops, or pass NULL paths to detach them. */
 int hv_winvm_replace_storage(const char *vars, const char *disk, const char *disk1_path,
                              int disk1_writable, char *err, size_t errlen);
-/* Select the EFI framebuffer and USB HID for FreeBSD. Call while the guest is stopped. */
-int hv_winvm_set_firmware_desktop(int enabled);
+/* Select the display and input devices while the guest is stopped. */
+int hv_winvm_set_desktop_devices(int firmware_display, int use_usb_input);
 void hv_winvm_set_virtio_storage(int enabled);
 void hv_winvm_set_touchscreen(int enabled);
 int hv_winvm_set_android_media(int enabled);
+/* Configure speaker output while the guest is stopped. */
+void hv_winvm_set_audio_output(int enabled);
 int hv_winvm_share_microphone(int enabled);
 void hv_winvm_share_camera(int enabled);
 int hv_winvm_camera_streaming(void);
@@ -69,6 +72,8 @@ void hv_winvm_key_linux(uint16_t code, int down);
 /* Normalized tablet pointer: x_norm, y_norm in [0.0, 1.0] mapped to 0..32767;
  * buttons: bit0=Left, bit1=Right, bit2=Middle; wheel: -127..127. */
 void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel);
+void hv_winvm_gamepad(const HvVInputGamepadFrame *frame);
+void hv_winvm_reset_gamepad(void);
 void hv_winvm_send_ctrl_alt_del(void);
 void hv_winvm_usb_stats(int *kbd_ready, int *tab_ready, uint64_t *delivered);
 void hv_winvm_engine_stats(uint64_t *jit_used_bytes, uint64_t *jit_cap_bytes,

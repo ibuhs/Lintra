@@ -37,8 +37,10 @@
 		75335A88919CDC723929D33B /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72456E6B0C66471586BE5712 /* JITService.swift */; };
 		77059E887614F7776DDBB0AB /* GuestSharing.html in Resources */ = {isa = PBXBuildFile; fileRef = 74DD5E2B814BB97EAA39EB4B /* GuestSharing.html */; };
 		77771ACFAE055113A41FD530 /* UbuntuVM.c in Sources */ = {isa = PBXBuildFile; fileRef = 1E3A34BBD1B9A6F211FB3399 /* UbuntuVM.c */; };
+		7EB837A8C1CA684012AF3103 /* GameController.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A43A2FECB6064EFABCEA4662 /* GameController.framework */; };
 		82AE00CF93B54D391A4FF1FE /* JITExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3863C903484478BECB0DC228 /* JITExtension.swift */; };
 		8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8662EDB7134A8D9573A8C22F /* GuestPassword.swift */; };
+		848C4E4ED356B401F2ACEC9F /* GuestGamepad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85310C9EC1CD64EBAE5CCAE4 /* GuestGamepad.swift */; };
 		89A61CE70C0C8F55FD1D3FDD /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3D815CAFC84A8336812BB77A /* CoreGraphics.framework */; };
 		8C554090A55799221ABA2FE1 /* JITService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72456E6B0C66471586BE5712 /* JITService.swift */; };
 		8D28CC77AC254EAE4B383FAD /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EFD6DF0E25101883E12A68A7 /* Security.framework */; };
@@ -149,12 +151,14 @@
 		81825CF298CF2F6D5C5AD99F /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		81A737DCF5F87542FFE2EC12 /* GuestSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestSharing.swift; sourceTree = "<group>"; };
 		8517B9E10304BAF56B480838 /* StikJIT.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = StikJIT.xcframework; path = ios/deps/StikJIT.xcframework; sourceTree = "<group>"; };
+		85310C9EC1CD64EBAE5CCAE4 /* GuestGamepad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestGamepad.swift; sourceTree = "<group>"; };
 		8662EDB7134A8D9573A8C22F /* GuestPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestPassword.swift; sourceTree = "<group>"; };
 		8892C027E15D1F6B4F76C166 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		9139D98989306AD0313003F5 /* UbuntuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UbuntuApp.swift; sourceTree = "<group>"; };
 		9219BCA611D54CC730BFBB5D /* winios_brk.S */ = {isa = PBXFileReference; path = winios_brk.S; sourceTree = "<group>"; };
 		93A1EB579BCF4CA4B88F24AD /* TerminalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalScreen.swift; sourceTree = "<group>"; };
 		A2C9202A0999B7320ECE6B46 /* idevice-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "idevice-LICENSE.txt"; sourceTree = "<group>"; };
+		A43A2FECB6064EFABCEA4662 /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
 		A88DD93207EB596C8F92B614 /* TerminalKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalKeyboardView.swift; sourceTree = "<group>"; };
 		A8A66C3B97762A2C74EF667A /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
 		AD30067C39E1764D7E7830A4 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
@@ -200,6 +204,7 @@
 				382DC9AFB9AD03B67F385B5E /* libz.tbd in Frameworks */,
 				F69AB0B6459657783392A593 /* AudioToolbox.framework in Frameworks */,
 				F1C6639E314320E550A7EDF4 /* AVFoundation.framework in Frameworks */,
+				7EB837A8C1CA684012AF3103 /* GameController.framework in Frameworks */,
 				E89A20BF584A6F3B748D04B6 /* Metal.framework in Frameworks */,
 				CC3D716EA8146B9366E9DDCB /* QuartzCore.framework in Frameworks */,
 				89A61CE70C0C8F55FD1D3FDD /* CoreGraphics.framework in Frameworks */,
@@ -239,6 +244,7 @@
 				FBEB543DB1C3F9474104C45F /* AVFoundation.framework */,
 				6DFABC845592A53A9B86FB64 /* CFNetwork.framework */,
 				3D815CAFC84A8336812BB77A /* CoreGraphics.framework */,
+				A43A2FECB6064EFABCEA4662 /* GameController.framework */,
 				44FE6856E8DF97C7A88ED47E /* ImageIO.framework */,
 				C3FF2E02B2AF132BB049F45E /* libz.tbd */,
 				AD30067C39E1764D7E7830A4 /* Metal.framework */,
@@ -299,6 +305,7 @@
 				61B2139F7AA6A2C3A78AB6EA /* DesktopScreen.swift */,
 				E37460949878FF70394EC70D /* DesktopTrackpad.swift */,
 				4854CD4CD35E0BF0F242EE0C /* GuestDisk.swift */,
+				85310C9EC1CD64EBAE5CCAE4 /* GuestGamepad.swift */,
 				8662EDB7134A8D9573A8C22F /* GuestPassword.swift */,
 				81A737DCF5F87542FFE2EC12 /* GuestSharing.swift */,
 				544BEB4F40A807FC3E5B94E1 /* JITHelperSession.swift */,
@@ -507,6 +514,7 @@
 				142BA48168BD7804FF4B0685 /* DesktopScreen.swift in Sources */,
 				116208C7BFDECF30D3CB6328 /* DesktopTrackpad.swift in Sources */,
 				FB304560DA5951580CE6A1E6 /* GuestDisk.swift in Sources */,
+				848C4E4ED356B401F2ACEC9F /* GuestGamepad.swift in Sources */,
 				8454D0C2424B56AF1FAB63D4 /* GuestPassword.swift in Sources */,
 				4239218EFE45AC14DFE70B75 /* GuestSharing.swift in Sources */,
 				28F3C50960370BB09144B50D /* JITHelperSession.swift in Sources */,
@@ -678,7 +686,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -691,7 +699,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -788,7 +796,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -807,7 +815,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

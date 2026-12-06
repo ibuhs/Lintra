@@ -17,9 +17,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://discord.gg/Y5zKSrMETU">Join Discord</a></strong> ·
+  <strong><a href="https://github.com/ibuhs/Lintra/releases">Downloads</a></strong> ·
+  <a href="https://discord.gg/Y5zKSrMETU">Discord</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#arm64-guests">Guests</a> ·
+  <a href="docs/steam-frame/README.md">SteamOS setup</a> ·
   <a href="#files-and-clipboard">Files &amp; clipboard</a> ·
   <a href="#roadmap">Roadmap</a> ·
   <a href="#build-from-source">Build from source</a> ·
@@ -68,19 +70,17 @@ These earlier captures come from iOS Simulator and the macOS VM test runner.
 
 ## What you can do
 
-- **Boot ARM64 guests on the device.** Download a guest image through Lintra or import a prepared disk. Each guest keeps its own files and UEFI settings between boots.
-- **Find and manage VMs.** Search or filter the Cards home screen. Open a guest’s **⋯** menu for account settings and VM deletion.
-- **Switch between console and desktop.** Use the full-screen serial console or start GNOME or Xfce, depending on the guest. Ubuntu Desktop can browse apps through GNOME Software and Flathub after setup.
-- **Move files and text between devices and guests.** Use the shared folder for files, or paste text straight from iOS into a guest with Lintra’s keyboard. [Files and clipboard](#files-and-clipboard)
-- **Work above the hinge.** On a half-open iPhone Duo in portrait, Lintra places the guest display above the fold and the keyboard below it. Desktop mode adds a trackpad.
-- **Zoom and resize the desktop.** Pinch up to 4×, drag to pan while zoomed, or use **Desktop Options → Reset Zoom**. Ubuntu also supports automatic guest resizing with device rotation once configured.
-- **Pair and enable JIT.** Pair from Developer Mode on iOS or iPadOS 27 and later, or import a pairing record for your device.
-- **Monitor the session.** Turn on **Show RAM and Thermal Status** in Settings or the session menu to see Lintra’s memory footprint and the device’s thermal state.
+- Download or import ARM64 guests and switch between a full-screen console and a desktop. Use each guest’s **⋯** menu to manage its account or delete its VM.
+- Half-fold iPhone Duo in portrait for a display above the hinge and a keyboard and trackpad below. Pair a Bluetooth gamepad in iOS or iPadOS to use it in a guest.
+- Pinch to zoom up to 4× and drag to pan. Ubuntu can also resize its guest display when you rotate the device after [desktop setup](#set-up-a-desktop).
+- Transfer files or paste text from iOS into a guest. [Files and clipboard](#files-and-clipboard)
+- Monitor Lintra’s memory footprint and the device’s thermal state. Change **Settings → VM Memory** with the guest stopped, then reopen Lintra to apply it.
 
 ## ARM64 guests
 
 | Guest | Image or setup | Desktop |
 | --- | --- | --- |
+| **SteamOS** (experimental) | Prepare and import a disk from Valve’s Steam Frame recovery archive. [SteamOS setup](docs/steam-frame/README.md) | KDE Plasma on X11 |
 | **Ubuntu 24.04 LTS** | Official server cloud image. [Ubuntu 24.04](https://cloud-images.ubuntu.com/releases/noble/release/) | GNOME on Xorg or Xfce |
 | **Ubuntu 26.04 LTS** | Official server cloud image. [Ubuntu 26.04](https://cloud-images.ubuntu.com/releases/resolute/release/) | GNOME on Wayland |
 | **Debian 13** | Generic ARM64 cloud image. [Debian](https://cloud.debian.org/images/cloud/trixie/20261123-2671/) | Xfce |
@@ -219,6 +219,8 @@ make test-core test-terminal
 ```
 
 To test a prepared ARM64 raw disk on the Mac, install `libslirp` through Homebrew and run `make build/winvm`. The test runner’s `--help` lists firmware, disk, and serial options.
+
+[Experimental Vulkan renderer](docs/steam-frame/README.md#experimental-vulkan-renderer)
 
 ## Credits
 

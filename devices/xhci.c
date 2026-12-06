@@ -124,6 +124,43 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
+/* ---- Port 3: USB HID Gamepad ---- */
+enum { GAMEPAD_PORT = 3, GAMEPAD_HAT_OFFSET = HV_XHCI_GAMEPAD_REPORT_BYTES - 1, GAMEPAD_HAT_NEUTRAL = 8 };
+
+static const uint8_t gamepad_report_desc[] = {
+    0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, /* Generic Desktop / Game Pad / Application */
+    /* Gamepad buttons. The fourth and fifth Linux USB HID usages are BTN_X
+       and BTN_Y, the aliases used by SDL's generic controller mapping. */
+    0x05, 0x09,
+    0x09, 0x01, 0x09, 0x02, 0x09, 0x04, 0x09, 0x05,
+    0x09, 0x07, 0x09, 0x08, 0x09, 0x0b, 0x09, 0x0c,
+    0x09, 0x0d, 0x09, 0x0e, 0x09, 0x0f,
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x0b, 0x81, 0x02,
+    0x75, 0x05, 0x95, 0x01, 0x81, 0x01, /* Pad buttons to two bytes. */
+    /* Signed 16-bit sticks: X, Y, Rx, Ry. */
+    0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x33, 0x09, 0x34,
+    0x16, 0x01, 0x80, 0x26, 0xff, 0x7f, 0x75, 0x10, 0x95, 0x04, 0x81, 0x02,
+    /* Unsigned 8-bit triggers: Z and Rz. */
+    0x09, 0x32, 0x09, 0x35, 0x15, 0x00, 0x26, 0xff, 0x00,
+    0x75, 0x08, 0x95, 0x02, 0x81, 0x02,
+    /* 8 directions and a null position, starting at up and going clockwise. */
+    0x09, 0x39, 0x15, 0x00, 0x25, 0x07, 0x35, 0x00, 0x46, 0x3b, 0x01, 0x65, 0x14,
+    0x75, 0x04, 0x95, 0x01, 0x81, 0x42, 0x81, 0x01, 0xc0,
+};
+
+static const uint8_t gamepad_device_desc[18] = {
+    18, 1, 0x00, 0x02, 0, 0, 0, 64,
+    0x27, 0x06, 0x05, 0x00,
+    0x00, 0x01, 6, 7, 8, 1,
+};
+
+static const uint8_t gamepad_config_desc[34] = {
+    9, 2, 34, 0, 1, 1, 0, 0x80, 50,
+    9, 4, 0, 0, 1, 3, 0, 0, 0, /* HID, non-boot report protocol */
+    9, 0x21, 0x11, 0x01, 0, 1, 0x22, sizeof gamepad_report_desc, 0,
+    7, 5, 0x81, 3, HV_XHCI_GAMEPAD_REPORT_BYTES, 0, 1,
+};
+
 static const char *const strings[] = {
     NULL,
     "WindowsiOS",
@@ -131,6 +168,9 @@ static const char *const strings[] = {
     "KBD01",
     "WindowsiOS USB Tablet",
     "TAB01",
+    "Lintra",
+    "Gamepad",
+    "PAD01",
 };
 
 static int xlog(void) {
@@ -266,10 +306,23 @@ static void set_ep_state(HvXhci *x, int slot, int dci, uint32_t state) {
     wr(x, ctx, &dw0, 4);
 }
 
-/* ---- control requests for Port 1 (Keyboard) and Port 2 (Tablet) ---- */
+static void queue_gamepad_report_locked(HvXhci *x) {
+    if (x->gamepad_tail - x->gamepad_head == HV_XHCI_REPORTS) x->gamepad_head++;
+    uint8_t *next = x->gamepad_reports[x->gamepad_tail++ % HV_XHCI_REPORTS];
+    memcpy(next, x->gamepad_state, sizeof x->gamepad_state);
+}
+
+static void replay_gamepad(HvXhci *x) {
+    pthread_mutex_lock(&x->mu);
+    x->gamepad_head = x->gamepad_tail;
+    queue_gamepad_report_locked(x);
+    pthread_mutex_unlock(&x->mu);
+}
+
+/* ---- HID control requests ---- */
 
 static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *out, int max) {
-    int is_tab = sl->port == 2;
+    int is_tab = sl->port == 2, is_gamepad = sl->port == GAMEPAD_PORT;
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
@@ -279,10 +332,11 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     int len = 0;
     uint8_t tmp[128];
 
-    const uint8_t *dev_d = is_tab ? tab_device_desc : kbd_device_desc;
-    const uint8_t *cfg_d = is_tab ? tab_config_desc : kbd_config_desc;
-    const uint8_t *rep_d = is_tab ? tab_report_desc : kbd_report_desc;
-    int rep_d_len = is_tab ? (int)sizeof(tab_report_desc) : (int)sizeof(kbd_report_desc);
+    const uint8_t *dev_d = is_gamepad ? gamepad_device_desc : is_tab ? tab_device_desc : kbd_device_desc;
+    const uint8_t *cfg_d = is_gamepad ? gamepad_config_desc : is_tab ? tab_config_desc : kbd_config_desc;
+    const uint8_t *rep_d = is_gamepad ? gamepad_report_desc : is_tab ? tab_report_desc : kbd_report_desc;
+    int rep_d_len = is_gamepad ? (int)sizeof gamepad_report_desc
+        : is_tab ? (int)sizeof tab_report_desc : (int)sizeof kbd_report_desc;
 
     if (type == 0x80 && req == 6) { /* GET_DESCRIPTOR (device) */
         uint8_t dt = value >> 8, idx = value & 0xff;
@@ -317,7 +371,13 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         tmp[0] = 0;
         src = tmp, len = 1;
     } else if (type == 0xa1 && req == 1) { /* GET_REPORT */
-        if (is_tab) src = x->tab_state, len = 6;
+        if (is_gamepad) {
+            pthread_mutex_lock(&x->mu);
+            memcpy(tmp, x->gamepad_state, sizeof x->gamepad_state);
+            pthread_mutex_unlock(&x->mu);
+            src = tmp;
+            len = sizeof x->gamepad_state;
+        } else if (is_tab) src = x->tab_state, len = 6;
         else src = x->state, len = 8;
     } else if (type == 0xa1 && req == 2) { /* GET_IDLE */
         tmp[0] = sl->idle;
@@ -342,9 +402,21 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     return len;
 }
 
+static void stall_ep0(HvXhci *x, int slot, HvXhciRing td_start, uint64_t trb, uint32_t residual) {
+    /* The driver reads the halted TD and its cycle from the endpoint context. */
+    HvXhciSlot *sl = &x->slots[slot];
+    sl->ep[1] = td_start;
+    uint64_t dequeue = td_start.dequeue | (uint64_t)td_start.ccs;
+    wr(x, out_ctx(x, slot) + 32 + 8, &dequeue, sizeof dequeue);
+    set_ep_state(x, slot, 1, 2); /* EP_STATE_HALTED */
+    sl->ep_running[1] = 0;
+    transfer_event(x, trb, CC_STALL, residual, slot, 1);
+}
+
 static void run_ep0(HvXhci *x, int slot) {
     HvXhciSlot *sl = &x->slots[slot];
     HvXhciRing *r = &sl->ep[1];
+    HvXhciRing td_start = *r;
     uint32_t trb[4];
     uint64_t at;
     uint8_t setup[8], reply[256];
@@ -356,6 +428,7 @@ static void run_ep0(HvXhci *x, int slot) {
         int ch = (trb[3] >> 4) & 1;
         int isp = (trb[3] >> 2) & 1;
         if (type == TRB_SETUP) {
+            td_start = *r;
             memcpy(setup, trb, 8);
             uint16_t wlen = (uint16_t)(setup[6] | setup[7] << 8);
             reply_len = control(x, sl, setup, reply, wlen < sizeof reply ? wlen : (int)sizeof reply);
@@ -372,9 +445,7 @@ static void run_ep0(HvXhci *x, int slot) {
             ring_advance(r);
             if (stalled) {
                 if (xlog()) fprintf(stderr, "xhci port %d: EP0 STALL on DATA want=%u\n", sl->port, want);
-                transfer_event(x, at, CC_STALL, want, slot, 1);
-                set_ep_state(x, slot, 1, 2); /* EP_STATE_HALTED */
-                sl->ep_running[1] = 0;
+                stall_ep0(x, slot, td_start, at, want);
                 return;
             }
             uint32_t n = 0;
@@ -406,9 +477,7 @@ static void run_ep0(HvXhci *x, int slot) {
             ring_advance(r);
             if (stalled) {
                 if (xlog()) fprintf(stderr, "xhci port %d: EP0 STALL on STATUS\n", sl->port);
-                transfer_event(x, at, CC_STALL, 0, slot, 1);
-                set_ep_state(x, slot, 1, 2); /* EP_STATE_HALTED */
-                sl->ep_running[1] = 0;
+                stall_ep0(x, slot, td_start, at, 0);
                 return;
             }
             edtla = 0;
@@ -560,6 +629,15 @@ static void run_ep_in(HvXhci *x) {
                 fprintf(stderr, "xhci: delivered tab report #%llu (btn=%02x)\n", (unsigned long long)x->delivered, rep[0]);
         }
     }
+    if (x->gamepad_slot && (x->portsc[GAMEPAD_PORT - 1] & PORT_PED) &&
+        x->slots[x->gamepad_slot].ep_running[HID_DCI_IN]) {
+        while (x->gamepad_head != x->gamepad_tail) {
+            const uint8_t *report = x->gamepad_reports[x->gamepad_head % HV_XHCI_REPORTS];
+            if (!deliver_hid_in(x, x->gamepad_slot, report, HV_XHCI_GAMEPAD_REPORT_BYTES)) break;
+            x->gamepad_head++;
+            x->delivered++;
+        }
+    }
     pthread_mutex_unlock(&x->mu);
 }
 
@@ -580,7 +658,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     uint8_t slot_ctx[32], ep0[32];
     rd(x, input + 32, slot_ctx, 32);
     rd(x, input + 64, ep0, 32);
-    int port = slot_ctx[6]; /* root hub port number (1 or 2) */
+    int port = slot_ctx[6]; /* root hub port number */
     if (port < 1 || (unsigned)port > port_count(x)) return CC_TRB_ERROR;
 
     uint32_t dw3 = (uint32_t)(bsr ? 1 : 2) << 27 | (uint32_t)(bsr ? 0 : slot);
@@ -598,6 +676,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     if (x->camera && port == 1) x->camera_slot = slot;
     else if (port == 1) x->kbd_slot = slot;
     else if (port == 2) x->tab_slot = slot;
+    else if (port == GAMEPAD_PORT) x->gamepad_slot = slot;
     init_ring_from_ctx(x, slot, 1);
     return CC_SUCCESS;
 }
@@ -667,6 +746,10 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
+                if (slot == x->gamepad_slot) {
+                    x->gamepad_slot = 0;
+                    replay_gamepad(x);
+                }
                 if (slot == x->camera_slot) {
                     x->camera_slot = 0;
                     hv_usb_camera_reset(x->camera);
@@ -737,6 +820,7 @@ static void run_commands(HvXhci *x) {
                 x->slots[slot].configured = 0;
                 x->slots[slot].protocol = 1;
                 x->slots[slot].idle = 0;
+                if (slot == x->gamepad_slot) replay_gamepad(x);
             }
             break;
         }
@@ -770,6 +854,7 @@ static void port_write(HvXhci *x, int p, uint32_t v) {
     if (v & PORT_PED) s &= ~PORT_PED;
     if ((v & PORT_PR) && (s & PORT_CCS)) {
         if (x->camera) hv_usb_camera_reset(x->camera);
+        else if (p == GAMEPAD_PORT - 1) replay_gamepad(x);
         s = (s & ~(0xfu << PORT_PLS_SHIFT)) | PORT_PED | PORT_PRC;
         x->portsc[p] = s;
         port_event(x, p);
@@ -801,8 +886,10 @@ static void reset(HvXhci *x) {
     memset(x->slots, 0, sizeof x->slots);
     x->kbd_slot = 0;
     x->tab_slot = 0;
+    x->gamepad_slot = 0;
     x->camera_slot = 0;
     if (x->camera) hv_usb_camera_reset(x->camera);
+    else replay_gamepad(x);
     ports_connect_init(x);
     update_irq(x);
 }
@@ -1028,6 +1115,50 @@ void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t whe
     hv_machine_wake(x->m);
 }
 
+static void write_gamepad_stick(uint8_t *out, int16_t value) {
+    uint16_t bits = (uint16_t)(value == INT16_MIN ? -INT16_MAX : value);
+    out[0] = (uint8_t)bits;
+    out[1] = (uint8_t)(bits >> 8);
+}
+
+void hv_xhci_gamepad(HvXhci *x, const HvVInputGamepadFrame *frame) {
+    if (!x || x->camera || !frame) return;
+    static const uint8_t hat[3][3] = {
+        {7, 0, 1}, {6, GAMEPAD_HAT_NEUTRAL, 2}, {5, 4, 3},
+    };
+    uint8_t report[HV_XHCI_GAMEPAD_REPORT_BYTES];
+    report[0] = (uint8_t)frame->buttons;
+    report[1] = (uint8_t)(frame->buttons >> 8) & 7;
+    write_gamepad_stick(report + 2, frame->left_x);
+    write_gamepad_stick(report + 4, frame->left_y);
+    write_gamepad_stick(report + 6, frame->right_x);
+    write_gamepad_stick(report + 8, frame->right_y);
+    report[10] = frame->left_trigger;
+    report[11] = frame->right_trigger;
+    report[GAMEPAD_HAT_OFFSET] = hat[(frame->dpad_y > 0) - (frame->dpad_y < 0) + 1]
+                                    [(frame->dpad_x > 0) - (frame->dpad_x < 0) + 1];
+
+    pthread_mutex_lock(&x->mu);
+    int changed = memcmp(x->gamepad_state, report, sizeof report) != 0;
+    if (changed) {
+        memcpy(x->gamepad_state, report, sizeof report);
+        queue_gamepad_report_locked(x);
+    }
+    pthread_mutex_unlock(&x->mu);
+    if (changed) hv_machine_wake(x->m);
+}
+
+void hv_xhci_reset_gamepad(HvXhci *x) {
+    if (!x || x->camera) return;
+    pthread_mutex_lock(&x->mu);
+    x->gamepad_head = x->gamepad_tail;
+    memset(x->gamepad_state, 0, sizeof x->gamepad_state);
+    x->gamepad_state[GAMEPAD_HAT_OFFSET] = GAMEPAD_HAT_NEUTRAL;
+    queue_gamepad_report_locked(x);
+    pthread_mutex_unlock(&x->mu);
+    hv_machine_wake(x->m);
+}
+
 static const uint8_t linux_to_hid[256] = {
     0x00, 0x29, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e, 0x2a, 0x2b,
     0x14, 0x1a, 0x08, 0x15, 0x17, 0x1c, 0x18, 0x0c, 0x12, 0x13, 0x2f, 0x30, 0x28, 0xe0, 0x04, 0x16,
@@ -1070,7 +1201,7 @@ void hv_xhci_poll(HvXhci *x) {
             port_event(x, 0);
         }
         if (!connected || !hv_usb_camera_ready(x->camera)) return;
-    } else if (x->rhead == x->rtail && x->thead == x->ttail) return;
+    }
     run_ep_in(x);
 }
 
@@ -1079,6 +1210,7 @@ HvXhci *hv_xhci_create_camera(HvMachine *m, HvPcie *bus, HvUsbCamera *camera) {
     if (!x) return NULL;
     x->m = m;
     x->camera = camera;
+    x->gamepad_state[GAMEPAD_HAT_OFFSET] = GAMEPAD_HAT_NEUTRAL;
     atomic_init(&x->camera_connected, 0);
     pthread_mutex_init(&x->mu, NULL);
     hv_pci_init(&x->pci, 0x1b36, 0x000d, 0x0c033000u, 0x1af4, 0x1100);
@@ -1091,6 +1223,7 @@ HvXhci *hv_xhci_create_camera(HvMachine *m, HvPcie *bus, HvUsbCamera *camera) {
     x->pci.config[0x60] = 0x30; /* SBRN: USB 3.0 */
     x->pci.config[0x61] = 0x20; /* FLADJ */
     if (hv_pcie_attach(bus, &x->pci) < 0) {
+        pthread_mutex_destroy(&x->mu);
         free(x);
         return NULL;
     }

@@ -13,6 +13,8 @@ Resources/Firmware/
 *.qcow2
 *.hvsparse
 *.fd
+steamframe-*-qdl-*.tar.gz
+esp.fat
 *.ipa
 *.mobileprovision
 *.provisionprofile

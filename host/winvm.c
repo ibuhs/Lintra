@@ -22,6 +22,11 @@
 #include "net_slirp.h"
 #include "share.h"
 
+#ifdef LINTRA_WITH_VENUS
+#include "gpu_venus.h"
+static HvGpuBackend venus_backend;
+#endif
+
 static HvMachine m;
 static HvCpu cpus[HV_MAX_CPUS];
 static pthread_t sec_threads[HV_MAX_CPUS];
@@ -181,19 +186,25 @@ int hv_winvm_save_png(const char *path) {
     return fb ? hv_fb_save_png(fb, path) : -1;
 }
 
-int hv_winvm_set_firmware_desktop(int enabled) {
-    if (enabled && !usb_input) {
+int hv_winvm_set_desktop_devices(int firmware_display, int use_usb_input) {
+    /* FreeBSD uses the EFI framebuffer and depends on USB HID. */
+    int enable_usb = firmware_display || use_usb_input;
+    if (enable_usb && !usb_input) {
         usb_input = hv_xhci_create(&m, board.pcie);
         if (!usb_input) return -1;
     }
     if (usb_input) {
-        board.pcie->dev[usb_input->pci.slot] = enabled ? &usb_input->pci : NULL;
+        board.pcie->dev[usb_input->pci.slot] = enable_usb ? &usb_input->pci : NULL;
     }
     /* FreeBSD 15.1 stalls in the modern VirtIO GPU probe. Keep its EFI framebuffer. */
     if (board.gpu) {
-        board.pcie->dev[board.gpu->pci.slot] = enabled ? NULL : &board.gpu->pci;
+        board.pcie->dev[board.gpu->pci.slot] = firmware_display ? NULL : &board.gpu->pci;
     }
-    board.usb = enabled ? usb_input : NULL;
+    board.usb = enable_usb ? usb_input : NULL;
+    if (board.gamepad) {
+        HvPciDev *gamepad = &board.gamepad->vio.pci;
+        board.pcie->dev[gamepad->slot] = enable_usb ? NULL : gamepad;
+    }
     return 0;
 }
 
@@ -254,6 +265,10 @@ void hv_winvm_camera_frame(const uint8_t *bytes, uint32_t length) {
 int hv_winvm_share_microphone(int enabled) {
     if (enabled && !board.hda) return -1;
     return hv_audio_allow_capture(enabled);
+}
+
+void hv_winvm_set_audio_output(int enabled) {
+    hv_audio_set_hda_output(board.hda, enabled);
 }
 
 int hv_winvm_set_android_media(int enabled) {
@@ -338,13 +353,28 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
         board.tablet = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_TABLET);
         board.gpu = hv_virtio_gpu_create(&m, board.pcie, board.fb);
         if (!board.gpu) return fail(err, errlen, "Cannot create the virtual display.");
+#ifdef LINTRA_WITH_VENUS
+        const char *enable_venus = getenv("LINTRA_VENUS");
+        if (enable_venus && !strcmp(enable_venus, "1")) {
+            if (hv_venus_open(&venus_backend, board.fb) ||
+                hv_virtio_gpu_attach_backend(board.gpu, &venus_backend)) {
+                hv_venus_close(&venus_backend);
+                return fail(err, errlen, "Cannot initialize the experimental Venus renderer.");
+            }
+        }
+#endif
     }
-    if (c->firmware_desktop && hv_winvm_set_firmware_desktop(1) != 0)
+    if (hv_winvm_set_desktop_devices(c->firmware_desktop, c->usb_input) != 0)
         return fail(err, errlen, "Cannot create the virtual USB keyboard and tablet.");
     if (c->virtio_storage) hv_winvm_set_virtio_storage(1);
     if (c->touchscreen) hv_winvm_set_touchscreen(1);
     if (c->android_media && hv_winvm_set_android_media(1) != 0)
         return fail(err, errlen, "Cannot create the virtual webcam.");
+    if (desktop_media.fd >= 0) {
+        board.gamepad = hv_virtio_input_create(&m, board.pcie, HV_VINPUT_GAMEPAD);
+        if (!board.gamepad) return fail(err, errlen, "Cannot create the virtual gamepad.");
+        if (board.usb) board.pcie->dev[board.gamepad->vio.pci.slot] = NULL;
+    }
     hv_winvirt_reset_cpu(&board);
 
     share_on = 0;
@@ -481,6 +511,11 @@ static void reset_guest(void) {
     }
     hv_gicv3_its_reset(board.its);
     if (board.gpu) hv_virtio_reset(board.gpu);
+    hv_xhci_reset_gamepad(usb_input);
+    if (board.gamepad) {
+        hv_virtio_reset(&board.gamepad->vio);
+        hv_virtio_input_reset_gamepad(board.gamepad);
+    }
     hv_pcie_reset(board.pcie);
     if (board.flash1) {
         board.flash1->cmd = 0xff;
@@ -570,7 +605,7 @@ void hv_winvm_key_hid(uint8_t usage, int down) {
 
 void hv_winvm_key_linux(uint16_t code, int down) {
     if (board.usb) hv_xhci_key_linux(board.usb, code, down);
-    if (board.keyboard && code) {
+    else if (board.keyboard && code) {
         hv_virtio_input_send(board.keyboard, HV_EV_KEY, code, down != 0);
         hv_virtio_input_send(board.keyboard, HV_EV_SYN, 0, 0);
     }
@@ -585,7 +620,7 @@ void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel
     int ax = (int)(x_norm * HV_TABLET_MAX + 0.5);
     int ay = (int)(y_norm * HV_TABLET_MAX + 0.5);
     if (board.usb) hv_xhci_tablet(board.usb, ax, ay, buttons, wheel);
-    if (board.tablet) {
+    else if (board.tablet) {
         hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_X, ax);
         hv_virtio_input_send(board.tablet, HV_EV_ABS, HV_ABS_Y, ay);
         if (board.tablet->kind == HV_VINPUT_TOUCHSCREEN) {
@@ -598,6 +633,16 @@ void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel
         }
         hv_virtio_input_send(board.tablet, HV_EV_SYN, 0, 0);
     }
+}
+
+void hv_winvm_gamepad(const HvVInputGamepadFrame *frame) {
+    if (board.usb) hv_xhci_gamepad(board.usb, frame);
+    else if (board.gamepad) hv_virtio_input_send_gamepad(board.gamepad, frame);
+}
+
+void hv_winvm_reset_gamepad(void) {
+    if (board.usb) hv_xhci_reset_gamepad(board.usb);
+    else if (board.gamepad) hv_virtio_input_reset_gamepad(board.gamepad);
 }
 
 void hv_winvm_send_ctrl_alt_del(void) {

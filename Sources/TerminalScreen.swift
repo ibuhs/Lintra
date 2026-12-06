@@ -27,9 +27,10 @@ struct TerminalScreen: View {
             text: model.console, running: model.running, send: model.send, paste: model.pasteConsoleText,
             shutdown: model.shutdown, forceStop: model.forceStop,
             waitingForLoginPassword: model.waitingForLoginPassword,
+            diskResizeStatus: model.steamFrameDiskSessionStatus,
             accountRename: accountRename,
             canChangeGuestPassword: model.canChangeGuestPassword,
-            desktopSetup: model.running && model.desktopBoot && (showsDesktopSetup || !model.desktopReady)
+            desktopSetup: model.running && model.desktopBoot && model.activeRelease?.desktopOptions.isEmpty == false && (showsDesktopSetup || !model.desktopReady)
                 ? DesktopSetupControls(canRun: model.canRunDesktopSetup,
                                        configured: model.desktopConfigured, release: model.activeRelease ?? .noble,
                                        setupOption: setupOption,
@@ -85,6 +86,7 @@ struct TerminalSessionView: View {
     let shutdown: () -> Void
     let forceStop: () -> Void
     var waitingForLoginPassword = false
+    var diskResizeStatus: String? = nil
     var accountRename: AccountRenameControls? = nil
     var canChangeGuestPassword = false
     var desktopSetup: DesktopSetupControls? = nil
@@ -144,7 +146,7 @@ struct TerminalSessionView: View {
         let controlsBottom = dockHeight + controlsClearance
         let textBottom = controlsClearance + 52 + (showSessionStats && running ? 30 : 0) + (overlaysConsole ? dockHeight : 0)
         let bannerHeight = accountRename.map { $0.request.submitted ? 72.0 : 126.0 }
-            ?? (desktopSetup == nil ? 0 : 62)
+            ?? (desktopSetup == nil && diskResizeStatus == nil ? 0 : 62)
         let textTop = max(safe.top, 16) + bannerHeight
 
         return ZStack(alignment: .bottomTrailing) {
@@ -170,6 +172,13 @@ struct TerminalSessionView: View {
             Group {
                 if let accountRename { accountRenameBanner(accountRename) }
                 else if let desktopSetup { desktopSetupBanner(desktopSetup) }
+                else if let diskResizeStatus {
+                    Label(diskResizeStatus, systemImage: "internaldrive")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .glassEffect(.regular.tint(.black.opacity(0.55)), in: RoundedRectangle(cornerRadius: 14))
+                }
             }
             .padding(.top, max(safe.top, 10))
             .padding(.horizontal, max(12, safe.leading, safe.trailing))

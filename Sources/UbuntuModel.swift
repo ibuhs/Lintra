@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
+import AVFoundation
 import Network
 import Observation
 import UIKit
@@ -23,6 +24,15 @@ struct GuestInstallation {
 
 @MainActor @Observable
 final class UbuntuModel {
+    static let guestMemoryKey = "GuestRAMMiB"
+    static let steamFramePerformanceKey = "SteamFramePerformanceMode"
+    static let automaticMemory = Int(UBUNTU_AUTO_GUEST_RAM)
+    static let guestMemoryOptions = Array(stride(
+        from: Int(UBUNTU_DEFAULT_GUEST_RAM_MB),
+        through: Int(UBUNTU_MAX_GUEST_RAM_MB),
+        by: Int(UBUNTU_GUEST_RAM_STEP_MB)
+    ))
+
     private(set) var installedReleases = Set(GuestRelease.allCases.filter { GuestDisk(release: $0).isInstalled })
     private var usernames = Dictionary(uniqueKeysWithValues: GuestRelease.allCases.compactMap { release in
         GuestDisk(release: release).savedUsername.map { (release, $0) }
@@ -45,9 +55,15 @@ final class UbuntuModel {
     private var requestedDisplayMode: GuestDisplayMode?
     private(set) var desktopSetupAttempt: DesktopSetupAttempt?
     private(set) var accountRename: GuestAccountRename?
+    private(set) var steamFrameDiskCapacity = GuestDisk(release: .steamFrame).steamFrameDiskSizeBytes
+    private(set) var steamFrameDiskResizePending = GuestDisk(release: .steamFrame).steamFrameDiskResizePending
+    private(set) var steamFrameDiskIssue: String?
     var error: String?
     private var diskTask: Task<Void, Never>?
     private var deleting = false
+    private(set) var growingSteamFrameDisk = false
+    private var steamFrameDiskResizeAttempt: UUID?
+    private var triedSteamFrameDiskResize = false
     private var jitTask: Task<Void, Never>?
     private var terminal = ConsoleBuffer()
     private var bootUsername: String?
@@ -82,12 +98,21 @@ final class UbuntuModel {
     }
     var desktopConfigured: Bool { activeRelease.map { configuredDesktops.contains($0) } ?? false }
     var displayResizingConfigured: Bool { activeRelease.map { resizableDesktops.contains($0) } ?? false }
-    var installing: Bool { diskTask != nil && !deleting }
+    var installing: Bool { diskTask != nil && !deleting && !growingSteamFrameDisk }
+    var canGrowSteamFrameDisk: Bool {
+        installedReleases.contains(.steamFrame) && steamFrameDiskCapacity != nil && !running && !busy
+    }
+    var steamFrameDiskSessionStatus: String? {
+        guard running, activeRelease == .steamFrame, steamFrameDiskResizePending else { return nil }
+        if let steamFrameDiskIssue { return steamFrameDiskIssue }
+        if steamFrameDiskResizeAttempt != nil { return "Expanding SteamOS home storage…" }
+        return "Sign in to SteamOS to finish expanding its disk."
+    }
     var needsDisplayModesUpdate: Bool { activeRelease?.isUbuntu == true && desktopConfigured && !virtualDisplayActive }
     var showsUbuntuDesktopOptions: Bool { activeRelease?.isUbuntu == true }
     var sharingAvailable: Bool { running && ubuntu_sharing_available() }
     var canRunDesktopSetup: Bool {
-        running && desktopBoot && activeRelease?.hasBuiltInInterface == false && desktopSetupAttempt == nil && consoleAtShell
+        running && desktopBoot && activeRelease?.desktopOptions.isEmpty == false && desktopSetupAttempt == nil && consoleAtShell
     }
     var canShowDesktopLog: Bool {
         showsUbuntuDesktopOptions && desktopReady && canRunDesktopSetup && accountRename == nil
@@ -99,7 +124,8 @@ final class UbuntuModel {
     }
     var canSubmitAccountRename: Bool { running && accountRename?.submitted == false && consoleAtShell }
     var canChangeGuestPassword: Bool {
-        running && activeRelease?.hasBuiltInInterface == false && consoleAtShell && desktopSetupAttempt == nil && accountRename == nil
+        running && activeRelease?.hasBuiltInInterface == false && consoleAtShell && desktopSetupAttempt == nil
+            && accountRename == nil && steamFrameDiskResizeAttempt == nil
     }
     var waitingForLoginPassword: Bool {
         submittedBootUsername && consoleAtPasswordPrompt
@@ -123,6 +149,7 @@ final class UbuntuModel {
 
     func canRenameAccount(for release: GuestRelease) -> Bool {
         guard !release.usesFirstBootWizard, !release.hasBuiltInInterface else { return false }
+        guard release != .steamFrame || !steamFrameDiskResizePending else { return false }
         return accountRename == nil && (canStart(release) || (running && activeRelease == release && desktopSetupAttempt == nil))
     }
 
@@ -185,6 +212,7 @@ final class UbuntuModel {
                 if wasWaitingForLoginPassword && !consoleAtPasswordPrompt { submittedBootUsername = false }
                 if desktopBoot { observeDesktopStatus() }
                 if accountRename?.submitted == true { observeAccountRename() }
+                if activeRelease == .steamFrame && steamFrameDiskResizePending { observeSteamFrameDiskResize() }
                 if result.needsCursorReply {
                     writeConsole("\u{1B}[1;\(result.column)R")
                 }
@@ -197,8 +225,10 @@ final class UbuntuModel {
             }
             let live = ubuntu_is_running()
             if running && !live {
+                if activeRelease == .steamFrame { deactivateSteamAudio() }
                 desktopSetupAttempt = nil
                 accountRename = nil
+                steamFrameDiskResizeAttempt = nil
                 bootUsername = nil
                 submittedBootUsername = false
                 let reason = ubuntu_exit_reason()
@@ -253,6 +283,62 @@ final class UbuntuModel {
         !busy && !(running && activeRelease == release)
     }
 
+    func growSteamFrameDisk(toGiB target: Int) {
+        guard canGrowSteamFrameDisk, let existingSize = steamFrameDiskCapacity,
+              GuestDisk.steamFrameDiskSizeOptionsGiB.contains(target), UInt64(target) << 30 > existingSize else { return }
+        let disk = GuestDisk(release: .steamFrame)
+        var message = [CChar](repeating: 0, count: 256)
+        guard ubuntu_detach_guest_storage(disk.disk.path, &message, message.count) else {
+            steamFrameDiskIssue = message[0] == 0 ? "Shut down SteamOS before expanding its disk." : String(cString: message)
+            return
+        }
+        growingSteamFrameDisk = true
+        steamFrameDiskIssue = nil
+        diskTask = Task {
+            defer {
+                steamFrameDiskResizePending = disk.steamFrameDiskResizePending
+                diskTask = nil
+                growingSteamFrameDisk = false
+            }
+            do {
+                steamFrameDiskCapacity = try await Task.detached(priority: .userInitiated) {
+                    try disk.growSteamFrameDisk(toGiB: target)
+                }.value
+            } catch {
+                steamFrameDiskCapacity = disk.steamFrameDiskSizeBytes
+                steamFrameDiskIssue = "Could not finish expanding the SteamOS disk. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func observeSteamFrameDiskResize() {
+        if let attempt = steamFrameDiskResizeAttempt {
+            let recent = console.suffix(4096)
+            guard let marker = recent.range(of: "\nLINTRA_STEAM_DISK_\(attempt.uuidString)="),
+                  let end = recent[marker.upperBound...].firstIndex(of: "\n") else { return }
+            steamFrameDiskResizeAttempt = nil
+            if recent[marker.upperBound..<end] == "0" {
+                do {
+                    try GuestDisk(release: .steamFrame).clearSteamFrameDiskResizePending()
+                    steamFrameDiskResizePending = false
+                } catch {
+                    steamFrameDiskIssue = "SteamOS expanded its home storage. Lintra could not clear the pending status."
+                }
+            } else {
+                steamFrameDiskIssue = "SteamOS could not finish expanding its disk. See the console for details."
+            }
+            return
+        }
+        guard !triedSteamFrameDiskResize, consoleAtShell else { return }
+        triedSteamFrameDiskResize = true
+        let id = UUID()
+        if writeConsole(GuestDisk.steamFrameDiskResizeCommand(id: id) + "\r") {
+            steamFrameDiskResizeAttempt = id
+        } else {
+            steamFrameDiskIssue = "Could not send the resize command. Restart SteamOS to retry."
+        }
+    }
+
     func deleteGuest(_ release: GuestRelease) {
         guard canDelete(release), hasGuestFiles(release) else { return }
         let disk = GuestDisk(release: release)
@@ -281,6 +367,11 @@ final class UbuntuModel {
                 installedReleases.remove(release)
                 usernames[release] = nil
                 setDesktopConfigured(false, for: release)
+                if release == .steamFrame {
+                    steamFrameDiskCapacity = nil
+                    steamFrameDiskIssue = nil
+                    steamFrameDiskResizePending = false
+                }
                 if activeRelease == release {
                     activeRelease = nil
                     terminal = ConsoleBuffer()
@@ -313,6 +404,10 @@ final class UbuntuModel {
                     installedReleases.insert(release)
                     usernames[release] = disk.savedUsername
                     setDesktopConfigured(false, for: release)
+                    if release == .steamFrame {
+                        steamFrameDiskCapacity = disk.steamFrameDiskSizeBytes
+                        steamFrameDiskResizePending = disk.steamFrameDiskResizePending
+                    }
                 }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
@@ -471,6 +566,7 @@ final class UbuntuModel {
     #endif
 
     func start(_ release: GuestRelease, desktop: Bool = false, loginOverride: String? = nil) {
+        guard !desktop || release.supportsDesktop else { return }
         guard canStart(release), let firmware = Bundle.main.url(forResource: "code", withExtension: "fd", subdirectory: "Firmware") else {
             if canStart(release) { error = "The UEFI firmware is missing from this build." }
             return
@@ -486,15 +582,23 @@ final class UbuntuModel {
         let secondary = builtInInterface ? disk.userDataDisk.path
             : FileManager.default.fileExists(atPath: disk.seed.path) ? disk.seed.path : nil
         let usesVirtIOStorage = release == .armbian || builtInInterface
+        let playbackAudio = release == .steamFrame
+        let steamPerformance = playbackAudio && desktop
+            && UserDefaults.standard.bool(forKey: Self.steamFramePerformanceKey)
+        let selectedMemory = UserDefaults.standard.integer(forKey: Self.guestMemoryKey)
+        let memory = Self.guestMemoryOptions.contains(selectedMemory) ? selectedMemory : Self.automaticMemory
         let sharingPage = Bundle.main.url(forResource: "GuestSharing", withExtension: "html")
         let shareDirectory = sharingPage != nil && (try? GuestSharing.prepareFolder()) != nil ? GuestSharing.folder.path : ""
         var message = [CChar](repeating: 0, count: 256)
+        if playbackAudio { activateSteamAudio() }
         let success = secondary.map {
             ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, $0, builtInInterface, GuestDisk.desktopMedia.path,
-                         release == .freebsd, usesVirtIOStorage, builtInInterface,
+                         release == .freebsd, release == .steamFrame, usesVirtIOStorage, builtInInterface,
+                         steamPerformance, playbackAudio, UInt32(memory),
                          shareDirectory, GuestSharing.socket.path, sharingPage?.path ?? "", &message, message.count)
         } ?? ubuntu_start(firmware.path, disk.vars.path, disk.disk.path, nil, false, GuestDisk.desktopMedia.path,
-                          release == .freebsd, usesVirtIOStorage, false,
+                          release == .freebsd, release == .steamFrame, usesVirtIOStorage, false,
+                          steamPerformance, playbackAudio, UInt32(memory),
                           shareDirectory, GuestSharing.socket.path, sharingPage?.path ?? "", &message, message.count)
         if success {
             activeRelease = release
@@ -503,6 +607,11 @@ final class UbuntuModel {
             console = ""
             let freeBSDSetup = desktop && release == .freebsd && secondary != nil && !configuredDesktops.contains(release)
             bootUsername = loginOverride ?? (freeBSDSetup ? "root" : usernames[release])
+            if release == .steamFrame {
+                triedSteamFrameDiskResize = false
+                steamFrameDiskIssue = nil
+                if steamFrameDiskResizePending && bootUsername == nil { bootUsername = "steamos" }
+            }
             submittedBootUsername = false
             desktopBoot = desktop || builtInInterface
             virtualDisplayActive = false
@@ -511,8 +620,28 @@ final class UbuntuModel {
             requestedDisplayMode = nil
             running = true
         } else {
+            if playbackAudio { deactivateSteamAudio() }
             error = message[0] == 0 ? "\(release.name) could not start. Check JIT and try again." : String(cString: message)
         }
+    }
+
+    private func activateSteamAudio() {
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try audio.setActive(true)
+        } catch {
+            self.error = "Lintra could not start SteamOS audio. \(error.localizedDescription)"
+        }
+    }
+
+    func resumeSteamAudio() {
+        guard running && activeRelease == .steamFrame else { return }
+        activateSteamAudio()
+    }
+
+    private func deactivateSteamAudio() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func runDesktopSetup(_ option: DesktopSetupOption) {

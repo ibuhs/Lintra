@@ -44,6 +44,11 @@ PROGRAM arith
     cmp x23, x24
 END arith
 
+PROGRAM cfinv
+    .inst 0xd500401f // CFINV, FEAT_FlagM
+    cset x0, cs
+END cfinv
+
 PROGRAM loop
     mov x0, #0
     mov x1, #100

@@ -1,0 +1,30 @@
+#!/usr/bin/ash
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+run_latehook() {
+    echo ":: Configuring virtual Steam Frame storage"
+    mkdir -p /run/lintra-var
+    mount -t ext4 -o rw PARTLABEL=var-A /run/lintra-var || return 1
+    if [ ! -f /run/lintra-var/.lintra-initialized ]; then
+        cp -an /new_root/var/. /run/lintra-var/ || return 1
+        touch /run/lintra-var/.lintra-initialized || return 1
+    fi
+    mount --move /run/lintra-var /new_root/var || return 1
+
+    state=/new_root/var/lib/lintra
+    mkdir -p "$state/etc" "$state/work" || return 1
+    mount -t overlay -o "lowerdir=/new_root/etc,upperdir=$state/etc,workdir=$state/work" \
+        overlay /new_root/etc || return 1
+    if [ ! -f "$state/virtual-fstab" ]; then
+        printf '%s\n' 'PARTLABEL=home /home ext4 defaults,nofail 0 0' \
+            >/new_root/etc/fstab || return 1
+        mkdir -p /new_root/etc/systemd/system /new_root/etc/systemd/zram-generator.conf.d \
+            || return 1
+        printf '[zram0]\nzram-size = 0\n' \
+            >/new_root/etc/systemd/zram-generator.conf.d/99-lintra.conf || return 1
+        for unit in systemd-repart.service dev-zram0.swap; do
+            ln -sf /dev/null "/new_root/etc/systemd/system/$unit" || return 1
+        done
+        touch "$state/virtual-fstab" || return 1
+    fi
+}

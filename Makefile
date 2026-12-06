@@ -48,6 +48,24 @@ $(B)/%.o: devices/%.c devices/*.h core/*.h host/*.h | $(B)
 $(B)/winvm: $(B)/main_mac.o $(ENGINE) $(DEV) $(VM_HOST)
 	$(CC) $(B)/main_mac.o $(ENGINE) $(DEV) $(VM_HOST) $(SLIRP_LIBS) $(MAC_FRAMEWORKS) -o $@
 
+# Optional Mac harness. Build dependencies with scripts/build_venus_deps.sh macos.
+VENUS_PREFIX ?= work/metal-vulkan/macos-prefix
+VENUS_VM_HOST = $(filter-out $(B)/winvm.o,$(VM_HOST)) $(B)/winvm_venus.o $(B)/gpu_venus.o
+VENUS_LIBS = "$(VENUS_PREFIX)/lib/libvirglrenderer.a" "$(VENUS_PREFIX)/lib/libepoxy.a" \
+             "$(VENUS_PREFIX)/lib/libMoltenVK.a"
+
+$(B)/gpu_venus.o: host/gpu_venus.c host/*.h core/*.h devices/*.h | $(B)
+	$(CC) $(CFLAGS) -I"$(VENUS_PREFIX)/include/virgl" -c $< -o $@
+$(B)/winvm_venus.o: host/winvm.c host/*.h core/*.h devices/*.h | $(B)
+	$(CC) $(CFLAGS) -DLINTRA_WITH_VENUS -c $< -o $@
+$(B)/winvm-venus: $(B)/main_mac.o $(ENGINE) $(DEV) $(VENUS_VM_HOST) force-venus-link
+	$(CC) $(filter %.o,$^) $(SLIRP_LIBS) $(MAC_FRAMEWORKS) $(VENUS_LIBS) \
+	    -framework IOSurface -framework IOKit -lc++ -o $@
+
+.PHONY: winvm-venus force-venus-link
+winvm-venus: $(B)/winvm-venus
+force-venus-link:
+
 $(B)/test_classify: tests/test_classify.c tests/classify_cases.s $(B)/classify.o
 	$(CC) $(CFLAGS) $^ -o $@
 $(B)/test_jit_region: tests/test_jit_region.c $(B)/jit_region.o
@@ -101,6 +119,33 @@ $(IB)/libwinvm.a: $(IOS_OBJ)
 
 ios-lib: $(IB)/libwinvm.a
 
+# Experimental archive for a separate Xcode link. The normal iOS archive excludes Venus.
+IOS_VENUS_PREFIX ?= work/metal-vulkan/ios-prefix
+IVB = build/ios-venus
+IOS_VENUS_OBJ = $(filter-out $(IB)/host/winvm.o,$(IOS_OBJ)) $(IVB)/winvm.o $(IVB)/gpu_venus.o
+IOS_VENUS_LIBS = "$(IOS_VENUS_PREFIX)/lib/libvirglrenderer.a" "$(IOS_VENUS_PREFIX)/lib/libepoxy.a" \
+                 "$(IOS_VENUS_PREFIX)/lib/libMoltenVK.a"
+
+$(IVB)/winvm.o: host/winvm.c host/*.h core/*.h devices/*.h
+	@mkdir -p $(dir $@)
+	$(IOS_CC) $(IOS_CFLAGS) -DLINTRA_WITH_VENUS -c $< -o $@
+$(IVB)/gpu_venus.o: host/gpu_venus.c host/*.h core/*.h devices/*.h
+	@mkdir -p $(dir $@)
+	$(IOS_CC) $(IOS_CFLAGS) -I"$(IOS_VENUS_PREFIX)/include/virgl" -c $< -o $@
+$(IVB)/libwinvm.a: $(IOS_VENUS_OBJ) force-venus-link
+	xcrun --sdk iphoneos libtool -static -o $@ $(IOS_VENUS_OBJ) $(IOS_VENUS_LIBS)
+
+.PHONY: ios-lib-venus ios-app-venus
+ios-lib-venus: $(IVB)/libwinvm.a
+
+ios-app-venus: ios-lib-venus
+	xcodebuild -project ubuntuiOSLocal.xcodeproj -scheme ubuntuiOS -configuration Release \
+	    -destination 'generic/platform=iOS' -derivedDataPath "$(IVB)/Xcode" \
+	    COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
+	    'LIBRARY_SEARCH_PATHS="$$(PROJECT_DIR)/$(IVB)" "$$(PROJECT_DIR)/ios/deps/lib" "$$(PROJECT_DIR)/ios/deps/idevice"' \
+	    'OTHER_LDFLAGS=$$(inherited) -lwinvm -lslirp -lglib-2.0 -lintl -lpcre2-8 -lffi -llzma -lresolv -liconv -Wl,-hidden-lidevice_ffi -framework IOSurface -lc++' \
+	    build
+
 clean:
 	rm -rf $(B)
 
@@ -112,3 +157,17 @@ $(B)/test_terminal_keys: Sources/TerminalKey.swift Sources/GuestPassword.swift t
 .PHONY: test-terminal
 test-terminal: $(B)/test_terminal_keys
 	$(B)/test_terminal_keys
+
+$(B)/test_virtio_gpu: tests/test_virtio_gpu.c $(B)/virtio_gpu.o $(B)/virtio.o
+	$(CC) $(CFLAGS) $^ -o $@
+
+.PHONY: test-virtio-gpu
+test-virtio-gpu: $(B)/test_virtio_gpu
+	$(B)/test_virtio_gpu
+
+$(B)/test_virtio_gamepad: tests/test_virtio_gamepad.c $(B)/virtio_input.o $(B)/virtio.o
+	$(CC) $(CFLAGS) $^ -o $@
+
+.PHONY: test-virtio-gamepad
+test-virtio-gamepad: $(B)/test_virtio_gamepad
+	$(B)/test_virtio_gamepad

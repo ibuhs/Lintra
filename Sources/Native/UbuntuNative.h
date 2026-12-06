@@ -14,8 +14,18 @@ bool ubuntu_jit_available(void);
 bool ubuntu_debugger_attached(void);
 bool ubuntu_enable_jit(void);
 const char *ubuntu_jit_status(void);
+enum {
+    UBUNTU_AUTO_GUEST_RAM = 0,
+    UBUNTU_DEFAULT_GUEST_RAM_MB = 1536,
+    UBUNTU_MAX_AUTO_GUEST_RAM_MB = 6144,
+    UBUNTU_MAX_GUEST_RAM_MB = 8192,
+    UBUNTU_GUEST_RAM_STEP_MB = 512,
+};
+uint32_t ubuntu_available_guest_ram_mb(void);
+uint32_t ubuntu_configured_guest_ram_mb(void);
 bool ubuntu_start(const char *firmware, const char *vars, const char *disk, const char *secondary, bool secondary_writable,
-                  const char *desktop_media, bool firmware_desktop, bool virtio_storage, bool android_guest,
+                  const char *desktop_media, bool firmware_desktop, bool usb_input, bool virtio_storage, bool android_guest,
+                  bool steam_performance, bool playback_audio, uint32_t ram_mb,
                   const char *share_dir, const char *share_sock, const char *share_page,
                   char *error, size_t error_size);
 bool ubuntu_detach_guest_storage(const char *disk, char *error, size_t error_size);
@@ -33,6 +43,12 @@ bool ubuntu_display_size(uint32_t *width, uint32_t *height);
 void ubuntu_prefer_virtual_display(bool prefer);
 void ubuntu_desktop_key(uint8_t usage, bool pressed);
 void ubuntu_desktop_pointer(double x, double y, uint8_t buttons, int8_t wheel);
+/* Bits 0–10: A, B, X, Y, LB, RB, Back, Start, Guide, left stick, right stick.
+ * Sticks use [-32767,32767], triggers [0,255], and the D-pad [-1,1]. Up is negative. */
+void ubuntu_gamepad_state(uint32_t buttons, int16_t left_x, int16_t left_y,
+                         int16_t right_x, int16_t right_y, uint8_t left_trigger,
+                         uint8_t right_trigger, int8_t hat_x, int8_t hat_y);
+void ubuntu_gamepad_reset(void);
 void ubuntu_shutdown(void);
 void ubuntu_force_stop(void);
 void ubuntu_checkpoint(void);

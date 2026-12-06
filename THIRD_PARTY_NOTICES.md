@@ -11,10 +11,21 @@ The guest catalog uses project artwork to identify each system. See the [Debian 
 - Fedora uses the [Fedora Design Team’s vector mark](https://forge.fedoraproject.org/design/assets/src/branch/main/past-events/release-parties/F39/Hopin/Event_Banners/SVGs/event_logo_f38_option2.svg).
 - Arch Linux ARM uses the [Arch Linux crystal icon](https://archlinux.org/logos/archlinux-icon-crystal-64.svg).
 - FreeBSD uses Poul-Henning Kamp’s [BSD Daemon rendering](https://www.freebsd.org/art/#bsd-daemon), based on the BSD Daemon copyrighted by Marshall Kirk McKusick. The rendering is distributed under [the Beer-Ware License, Revision 42](https://cgit.freebsd.org/src/plain/share/examples/BSD_daemon/README).
+- SteamOS uses the icon from Valve’s [Steam desktop client](https://store.steampowered.com/about/). Steam and the Steam logo are trademarks or registered trademarks of Valve Corporation in the U.S. and other countries. [Valve trademark attribution](https://partner.steamgames.com/doc/marketing/branding/attribution)
 
 > <phk@FreeBSD.ORG> wrote this file. As long as you retain this notice you can do whatever you want with this stuff. If we meet some day, and you think this stuff is worth it, you can buy me a beer in return. Poul-Henning Kamp
 
 **Kali Linux™** is a trademark of OffSec. The launcher uses the dragon logomark from the [Kali press pack](https://gitlab.com/kalilinux/documentation/press-pack). [Kali trademark policy](https://www.kali.org/docs/policy/trademark/)
+
+## Experimental Vulkan renderer
+
+The optional Venus build uses UTM’s Darwin virglrenderer fork to pass guest Vulkan commands to MoltenVK. The Linux test guest uses the Mesa Venus driver.
+
+- **UTM virglrenderer**, revision `dd0652b`, under the MIT license. [Source and license](https://github.com/utmapp/virglrenderer/blob/dd0652b13e589c4c124ea79123a3adcd85173f4f/COPYING)
+- **libepoxy 1.5.10**, under the MIT license. [Source and license](https://github.com/anholt/libepoxy/blob/1.5.10/COPYING)
+- **MoltenVK 1.4.2**, under the Apache License 2.0. [Source and license](https://github.com/KhronosGroup/MoltenVK/tree/v1.4.2)
+- **Mesa Venus**, installed inside the test guest. [Driver documentation](https://docs.mesa3d.org/drivers/venus.html)
+- **FX Steam Launcher (Steamac)** by FX GAMES FZ LLC and contributors. The experimental Venus build uses its MIT-licensed renderer fence-table patch. Its shader fixes and Mesa Venus/Zink builds were also used in graphics experiments. [Source](https://github.com/fxgl/steamac) · [Component licenses](https://github.com/fxgl/steamac/blob/main/NOTICE) · [Fence patch license](scripts/patches/virglrenderer-shared-fence-LICENSE.txt)
 
 The inherited WindowsiOS notices are reproduced below to preserve the original attributions and license text. References to Windows, its drivers, and Windows applications describe the original project.
 

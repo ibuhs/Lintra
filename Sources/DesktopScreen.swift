@@ -201,6 +201,8 @@ struct DesktopScreen: View {
             if model.running {
                 if let attempt = model.desktopSetupAttempt {
                     ProgressView(attempt.option == .gnome && !model.showsUbuntuDesktopOptions ? "Installing GNOME…" : attempt.option.progressTitle)
+                } else if model.activeRelease == .steamFrame {
+                    ProgressView("Waiting for KDE Plasma…")
                 } else if model.desktopConfigured {
                     ProgressView("Starting the graphical login…")
                 } else {
@@ -211,7 +213,7 @@ struct DesktopScreen: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                if model.desktopSetupAttempt != nil || !model.desktopConfigured {
+                if model.activeRelease != .steamFrame && (model.desktopSetupAttempt != nil || !model.desktopConfigured) {
                     Button(model.desktopSetupAttempt == nil ? "Open Setup Console" : "Show Installation Log",
                            systemImage: "terminal", action: openSetupConsole)
                         .buttonStyle(.glass)
@@ -339,7 +341,7 @@ struct DesktopScreen: View {
                         }
                         Button("Install App Store", systemImage: "bag", action: openStoreSetup)
                     }
-                    if model.activeRelease?.hasBuiltInInterface == false {
+                    if model.activeRelease?.desktopOptions.isEmpty == false {
                         Button("Desktop Setup", systemImage: "gearshape", action: openSetupConsole)
                     }
                     Button("iOS Keyboard", systemImage: "keyboard") { keyboardOverride = .system }

@@ -8,6 +8,7 @@
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <TargetConditionals.h>
+#include <dispatch/dispatch.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -21,35 +22,76 @@
 
 #define IN_NUM_BUFFERS 4
 #define IN_BUFFER_FRAMES 960 /* 20 ms @ 48 kHz */
+#define STEAMOS_OUTPUT_PREFILL_MS 32
 
 static pthread_mutex_t audio_mu = PTHREAD_MUTEX_INITIALIZER;
 
 /* ---- HDA Playback (Output AudioUnit) ---- */
 static AudioComponentInstance hda_out_unit;
+static HvHda *hda_out_device;
 static int hda_out_running;
 static unsigned hda_out_ch, hda_out_rate;
+static uint32_t hda_out_prefill_bytes;
+static int hda_out_primed;
+static atomic_bool hda_out_draining;
+static uintptr_t hda_out_generation;
+
+static uint32_t hda_out_queued(HvHda *hda) {
+    uint64_t consumed = atomic_load_explicit(&hda->tx_consumed, memory_order_relaxed);
+    uint64_t written = atomic_load_explicit(&hda->tx_written, memory_order_acquire);
+    return written > consumed ? (uint32_t)(written - consumed) : 0;
+}
 
 static OSStatus hda_out_render(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts,
                                UInt32 bus, UInt32 frames, AudioBufferList *io) {
     (void)flags, (void)ts, (void)bus, (void)frames;
     HvHda *hda = (HvHda *)ref;
-    for (UInt32 i = 0; i < io->mNumberBuffers; i++)
-        hv_hda_pull_playback(hda, io->mBuffers[i].mData, io->mBuffers[i].mDataByteSize);
+    for (UInt32 i = 0; i < io->mNumberBuffers; i++) {
+        AudioBuffer *buffer = &io->mBuffers[i];
+        uint32_t bytes = buffer->mDataByteSize;
+        if (hda_out_prefill_bytes && !hda_out_primed &&
+            !atomic_load_explicit(&hda_out_draining, memory_order_acquire) &&
+            hda_out_queued(hda) < hda_out_prefill_bytes + bytes) {
+            memset(buffer->mData, 0, bytes);
+            continue;
+        }
+        hda_out_primed = hv_hda_pull_playback(hda, buffer->mData, bytes) == bytes;
+    }
     return noErr;
 }
 
-static int hda_start_out(void *opaque, unsigned channels, unsigned rate_hz) {
+static void stop_out_locked(void) {
+    if (hda_out_running) {
+        AudioOutputUnitStop(hda_out_unit);
+        hda_out_running = 0;
+    }
+}
+
+static void dispose_out_locked(void) {
+    if (!hda_out_unit) return;
+    stop_out_locked();
+    AudioUnitUninitialize(hda_out_unit);
+    AudioComponentInstanceDispose(hda_out_unit);
+    hda_out_unit = NULL;
+    hda_out_device = NULL;
+}
+
+static int start_out(void *opaque, unsigned channels, unsigned rate_hz, int buffered) {
     HvHda *hda = (HvHda *)opaque;
     if (channels < 1 || channels > 2) channels = 2;
     if (rate_hz < 8000 || rate_hz > 192000) rate_hz = 48000;
+    uint32_t prefill_bytes = 0;
+    if (buffered && channels == 2 && rate_hz == 48000)
+        prefill_bytes = rate_hz * channels * sizeof(int16_t) * STEAMOS_OUTPUT_PREFILL_MS / 1000u;
 
     pthread_mutex_lock(&audio_mu);
-    if (hda_out_unit && (channels != hda_out_ch || rate_hz != hda_out_rate)) {
-        AudioOutputUnitStop(hda_out_unit);
-        AudioUnitUninitialize(hda_out_unit);
-        AudioComponentInstanceDispose(hda_out_unit);
-        hda_out_unit = NULL;
-        hda_out_running = 0;
+    ++hda_out_generation;
+    atomic_store_explicit(&hda_out_draining, 0, memory_order_release);
+    int discard = buffered;
+    if (hda_out_unit && (hda != hda_out_device || channels != hda_out_ch ||
+                         rate_hz != hda_out_rate || prefill_bytes != hda_out_prefill_bytes)) {
+        discard |= hda == hda_out_device && hda_out_prefill_bytes != 0;
+        dispose_out_locked();
     }
     if (!hda_out_unit) {
         AudioComponentDescription desc = {
@@ -81,22 +123,61 @@ static int hda_start_out(void *opaque, unsigned channels, unsigned rate_hz) {
             pthread_mutex_unlock(&audio_mu);
             return -1;
         }
+        hda_out_device = hda;
         hda_out_ch = channels;
         hda_out_rate = rate_hz;
+        hda_out_prefill_bytes = prefill_bytes;
     }
-    if (!hda_out_running && AudioOutputUnitStart(hda_out_unit) == noErr)
-        hda_out_running = 1;
+    if (!hda_out_running) {
+        if (discard) {
+            uint64_t written = atomic_load_explicit(&hda->tx_written, memory_order_acquire);
+            atomic_store_explicit(&hda->tx_consumed, written, memory_order_release);
+        }
+        hda_out_primed = 0;
+        hda_out_running = AudioOutputUnitStart(hda_out_unit) == noErr;
+    }
     int ok = hda_out_running ? 0 : -1;
     pthread_mutex_unlock(&audio_mu);
     return ok;
 }
 
+static int hda_start_out(void *opaque, unsigned channels, unsigned rate_hz) {
+    return start_out(opaque, channels, rate_hz, 0);
+}
+
+static int hda_start_buffered_out(void *opaque, unsigned channels, unsigned rate_hz) {
+    return start_out(opaque, channels, rate_hz, 1);
+}
+
 static void hda_stop_out(void *opaque) {
-    (void)opaque;
     pthread_mutex_lock(&audio_mu);
-    if (hda_out_unit && hda_out_running) {
-        AudioOutputUnitStop(hda_out_unit);
-        hda_out_running = 0;
+    if (opaque == hda_out_device) {
+        ++hda_out_generation;
+        stop_out_locked();
+    }
+    pthread_mutex_unlock(&audio_mu);
+}
+
+static void stop_drained_out(void *token) {
+    pthread_mutex_lock(&audio_mu);
+    if ((uintptr_t)token == hda_out_generation) stop_out_locked();
+    pthread_mutex_unlock(&audio_mu);
+}
+
+static void hda_stop_buffered_out(void *opaque) {
+    pthread_mutex_lock(&audio_mu);
+    if (opaque == hda_out_device && hda_out_running) {
+        uintptr_t generation = ++hda_out_generation;
+        if (hda_out_prefill_bytes) {
+            /* Release the prefill gate so the last samples can drain, including short clips. */
+            atomic_store_explicit(&hda_out_draining, 1, memory_order_release);
+            /* The bounded HDA queue holds at most about 342 ms at 48 kHz stereo. */
+            dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC),
+                             dispatch_get_global_queue(QOS_CLASS_UTILITY, 0),
+                             (void *)generation, stop_drained_out);
+        } else {
+            stop_out_locked();
+        }
     }
     pthread_mutex_unlock(&audio_mu);
 }
@@ -210,6 +291,13 @@ void hv_audio_attach_hda_input(HvHda *hda) {
     if (hda) hda->backend = (HvHdaBackend){.start_in = hda_start_in, .stop_in = hda_stop_in, .opaque = hda};
 }
 
+void hv_audio_set_hda_output(HvHda *hda, int enabled) {
+    if (!hda) return;
+    hda->backend.start_out = enabled ? hda_start_buffered_out : NULL;
+    hda->backend.stop_out = enabled ? hda_stop_buffered_out : NULL;
+    if (enabled) hda->backend.opaque = hda;
+}
+
 void hv_audio_attach_hda(HvHda *hda) {
     if (!hda) return;
     hda->backend = (HvHdaBackend){
@@ -223,13 +311,8 @@ void hv_audio_attach_hda(HvHda *hda) {
 
 void hv_audio_shutdown(void) {
     pthread_mutex_lock(&audio_mu);
-    if (hda_out_unit) {
-        if (hda_out_running) AudioOutputUnitStop(hda_out_unit);
-        AudioUnitUninitialize(hda_out_unit);
-        AudioComponentInstanceDispose(hda_out_unit);
-        hda_out_unit = NULL;
-        hda_out_running = 0;
-    }
+    ++hda_out_generation;
+    dispose_out_locked();
     dispose_in_locked();
     hv_hda_discard_capture(hda_in_requested);
     hda_in_requested = NULL;

@@ -501,6 +501,7 @@ static void usage(const char *prog) {
             "  --touchscreen            Report direct touch instead of pointer clicks\n"
             "  --desktop-media <iso>    Guest desktop setup disk and VirtIO input\n"
             "  --firmware-desktop               Use the EFI display with USB input\n"
+            "  --usb-input              Use a USB keyboard and tablet with the VirtIO display\n"
             "  --virtio-storage          Attach guest disks with VirtIO instead of NVMe\n"
             "  --cpus <N>                Number of vCPUs (default: 4)\n"
             "  --ram <MB>                Guest RAM in MB (default: 4096)\n"
@@ -540,6 +541,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--no-net"))   { cfg.no_net = 1; continue; }
         if (!strcmp(argv[i], "--sound"))    { cfg.enable_sound = 1; continue; }
         if (!strcmp(argv[i], "--firmware-desktop")) { cfg.firmware_desktop = 1; continue; }
+        if (!strcmp(argv[i], "--usb-input")) { cfg.usb_input = 1; continue; }
         if (!strcmp(argv[i], "--virtio-storage")) { cfg.virtio_storage = 1; continue; }
         if (!strcmp(argv[i], "--disk1-writable")) { cfg.disk1_writable = 1; continue; }
         if (!strcmp(argv[i], "--touchscreen")) { cfg.touchscreen = 1; continue; }

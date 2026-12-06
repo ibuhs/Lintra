@@ -82,6 +82,7 @@ typedef struct HvWinVirt {
     HvXhci *camera_usb;
     HvVirtioInput *keyboard;
     HvVirtioInput *tablet;
+    HvVirtioInput *gamepad;
     HvHda *hda;
     HvVirtioSnd *snd;
 

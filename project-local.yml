@@ -7,6 +7,7 @@ targets:
       path: ios/AppLocal.entitlements
       properties:
         get-task-allow: true
+        com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.networking.networkextension: [packet-tunnel-provider]
     settings:
       base:

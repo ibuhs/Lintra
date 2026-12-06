@@ -13,8 +13,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '1.4'
-    CURRENT_PROJECT_VERSION: '5'
+    MARKETING_VERSION: '1.5'
+    CURRENT_PROJECT_VERSION: '12'
     CODE_SIGN_STYLE: Automatic
 
 schemes:
@@ -60,6 +60,9 @@ targets:
         CFBundleDisplayName: Lintra
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
         LSRequiresIPhoneOS: true
         CFBundleURLTypes:
           - CFBundleURLName: Lintra Developer Connection
@@ -86,6 +89,7 @@ targets:
       path: ios/App.entitlements
       properties:
         get-task-allow: true
+        com.apple.developer.kernel.increased-memory-limit: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(UBUNTUIOS_BUNDLE_ID)
@@ -117,6 +121,7 @@ targets:
       - sdk: libz.tbd
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework
+      - sdk: GameController.framework
       - sdk: Metal.framework
       - sdk: QuartzCore.framework
       - sdk: CoreGraphics.framework

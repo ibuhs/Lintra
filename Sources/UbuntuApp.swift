@@ -23,6 +23,7 @@ struct UbuntuApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     model.enableSavedPairingIfActive()
+                    model.resumeSteamAudio()
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -37,6 +38,7 @@ private enum FileSelection {
 
 private struct UbuntuHome: View {
     @Bindable var model: UbuntuModel
+    @State private var gamepad = GuestGamepad()
     @State private var installRelease: GuestRelease?
     @State private var deleteRelease: GuestRelease?
     @State private var accountRelease: GuestRelease?
@@ -48,7 +50,10 @@ private struct UbuntuHome: View {
     @State private var confirmDisplayRestart = false
     @State private var showStoreInstalled = false
     @State private var showResizeInstalled = false
+    @State private var steamFrameDiskSelection = 64
     @AppStorage("ShowSessionStats") private var showSessionStats = false
+    @AppStorage(UbuntuModel.guestMemoryKey) private var guestMemory = UbuntuModel.automaticMemory
+    @AppStorage(UbuntuModel.steamFramePerformanceKey) private var steamFramePerformance = false
     @State private var fileSelection: FileSelection = .pairing
     @State private var importing = false
     @State private var showSettings = false
@@ -63,6 +68,7 @@ private struct UbuntuHome: View {
     @State private var awaitingVPN = false
     #endif
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -98,6 +104,9 @@ private struct UbuntuHome: View {
             }
         }
         .tint(.primary)
+        .onChange(of: sessionPresented && model.running && scenePhase == .active, initial: true) { _, active in
+            gamepad.setActive(active)
+        }
         #if !UBUNTUIOS_EMBEDDED_VPN
         .onOpenURL { url in
             guard url.scheme == "ubuntuios", awaitingVPN else { return }
@@ -111,6 +120,11 @@ private struct UbuntuHome: View {
                     VStack(alignment: .leading, spacing: 24) {
                         Toggle(isOn: $showSessionStats) {
                             Label("Show RAM and Thermal Status", systemImage: "gauge.with.dots.needle.33percent")
+                        }
+                        guestMemorySetting
+                        if model.installedReleases.contains(.steamFrame) {
+                            steamFramePerformanceSetting
+                            steamFrameDiskSetting
                         }
                         developerConnection
                     }
@@ -182,7 +196,14 @@ private struct UbuntuHome: View {
                 }
             }
             .onChange(of: model.desktopReady) { _, ready in
-                if ready && returnsToDesktopAfterSetup && setupOption == nil { openDesktop() }
+                let applyingSteamFrameDisk = model.activeRelease == .steamFrame && model.steamFrameDiskResizePending
+                if ready && returnsToDesktopAfterSetup && setupOption == nil && !applyingSteamFrameDisk { openDesktop() }
+            }
+            .onChange(of: model.steamFrameDiskResizePending) { _, pending in
+                if !pending && model.activeRelease == .steamFrame && model.running && model.desktopReady
+                    && returnsToDesktopAfterSetup {
+                    openDesktop()
+                }
             }
             .onChange(of: model.desktopSetupAttempt) { attempt, current in
                 guard let attempt, current == nil, model.running, model.error == nil else { return }
@@ -329,7 +350,7 @@ private struct UbuntuHome: View {
                     startGuest(release)
                 }
                 .disabled(!model.canStart(release))
-                if !release.hasBuiltInInterface {
+                if release.supportsDesktop {
                     primaryButton("Start \(release.name) Desktop", symbol: "desktopcomputer") {
                         startGuest(release, desktop: true)
                     }
@@ -367,13 +388,101 @@ private struct UbuntuHome: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
     }
 
+    private var guestMemorySetting: some View {
+        let available = Int(ubuntu_available_guest_ram_mb())
+        let configured = Int(ubuntu_configured_guest_ram_mb())
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker(selection: $guestMemory) {
+                Text("Auto").tag(UbuntuModel.automaticMemory)
+                ForEach(UbuntuModel.guestMemoryOptions, id: \.self) { memory in
+                    let size = Double(memory) / 1024
+                    Text("\(size, format: .number.precision(.fractionLength(0...1))) GiB")
+                        .tag(memory)
+                        .disabled(configured == 0 && memory > available && memory != guestMemory)
+                }
+            } label: {
+                Label("VM Memory", systemImage: "memorychip")
+            }
+            .disabled(model.running || model.busy)
+            if configured > 0 {
+                let size = Double(configured) / 1024
+                Text("Lintra has assigned \(size, format: .number.precision(.fractionLength(0...1))) GiB. Close and reopen Lintra to apply a different size.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                let maximum = Double(available) / 1024
+                let automaticMaximum = Double(UBUNTU_MAX_AUTO_GUEST_RAM_MB) / 1024
+                Text("Auto uses up to \(automaticMaximum, format: .number) GiB. The current limit for a new VM is \(maximum, format: .number.precision(.fractionLength(0...1))) GiB.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var steamFramePerformanceSetting: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $steamFramePerformance) {
+                Label("SteamOS Performance Mode", systemImage: "speedometer")
+            }
+            Text("Uses two virtual CPUs and an 800 × 600 display to reduce Steam and Plasma’s rendering workload. Applies the next time you start Plasma.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var steamFrameDiskSetting: some View {
+        if let capacity = model.steamFrameDiskCapacity {
+            let choices = GuestDisk.steamFrameDiskSizeOptionsGiB.filter { UInt64($0) << 30 > capacity }
+            let selection = Binding(
+                get: { choices.contains(steamFrameDiskSelection) ? steamFrameDiskSelection : choices.first ?? 0 },
+                set: { steamFrameDiskSelection = $0 }
+            )
+            VStack(alignment: .leading, spacing: 10) {
+                let size = Double(capacity) / Double(UInt64(1) << 30)
+                LabeledContent {
+                    Text("\(size, format: .number.precision(.fractionLength(0...1))) GiB")
+                } label: {
+                    Label("SteamOS VM Disk", systemImage: "internaldrive")
+                }
+                if model.growingSteamFrameDisk {
+                    ProgressView("Expanding the virtual disk…")
+                } else if model.steamFrameDiskResizePending {
+                    Text("Start SteamOS and sign in to finish expanding its home storage.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let issue = model.steamFrameDiskIssue {
+                    Text(issue).font(.footnote).foregroundStyle(.secondary)
+                }
+                if !choices.isEmpty {
+                    Picker("New Capacity", selection: selection) {
+                        ForEach(choices, id: \.self) { size in Text("\(size) GiB").tag(size) }
+                    }
+                    Button("Expand Disk", systemImage: "arrow.up.right.and.arrow.down.left") {
+                        model.growSteamFrameDisk(toGiB: selection.wrappedValue)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(!model.canGrowSteamFrameDisk)
+                }
+                Text(model.running ? "Shut down the running guest to change this size."
+                     : "The disk uses device storage as SteamOS writes data. Capacity can only increase.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func guestCard(_ release: GuestRelease) -> some View {
         let installed = model.installedReleases.contains(release)
         let running = model.running && model.activeRelease == release
+        let desktopLabel = release == .steamFrame ? "Plasma" : "Desktop"
         let hasFiles = model.hasGuestFiles(release)
         let canImport = !installed && !release.hasBuiltInInterface && release.installer != nil
         let installation = model.installation
         return GuestCatalogCard(release: release, installed: installed, running: running, hasOptions: hasFiles || canImport) {
+            if installed && release == .steamFrame {
+                Button("VM Disk Size", systemImage: "internaldrive") { showSettings = true }
+            }
             if installed && !release.hasBuiltInInterface {
                 Button {
                     accountRelease = release
@@ -399,7 +508,7 @@ private struct UbuntuHome: View {
                 cardInstallationStatus(installation)
             } else if running {
                 if release.usesFirstBootWizard || model.desktopBoot {
-                    cardButton(release.hasBuiltInInterface ? "Open" : "Desktop", symbol: "desktopcomputer",
+                    cardButton(release.hasBuiltInInterface ? "Open" : desktopLabel, symbol: "desktopcomputer",
                                accessibility: "Open \(release.name) Display", action: openDesktop)
                 }
                 if !release.usesFirstBootWizard && !release.hasBuiltInInterface {
@@ -411,8 +520,8 @@ private struct UbuntuHome: View {
                     startGuest(release)
                 }
                 .disabled(!model.canStart(release))
-                if !release.hasBuiltInInterface {
-                    cardButton("Desktop", symbol: "desktopcomputer", accessibility: "Start \(release.name) Desktop",
+                if release.supportsDesktop {
+                    cardButton(desktopLabel, symbol: "desktopcomputer", accessibility: "Start \(release.name) \(desktopLabel)",
                                primary: false) { startGuest(release, desktop: true) }
                         .disabled(!model.canStart(release))
                 }
@@ -486,7 +595,9 @@ private struct UbuntuHome: View {
     private func startGuest(_ release: GuestRelease, desktop: Bool = false) {
         model.start(release, desktop: desktop)
         guard model.running else { return }
-        if desktop || release.usesFirstBootWizard || model.desktopBoot {
+        if release == .steamFrame && model.steamFrameDiskResizePending {
+            openConsole(returnsToDesktop: desktop)
+        } else if desktop || release.usesFirstBootWizard || model.desktopBoot {
             openDesktop()
         } else {
             openConsole()
@@ -806,7 +917,7 @@ private struct GuestCatalogCard<Options: View, Actions: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 8) {
-                (release.icon.map { Image($0) } ?? Image(systemName: "apps.iphone"))
+                (release.icon.map { Image($0) } ?? Image(systemName: release.fallbackSymbol))
                     .renderingMode(release == .debian || release == .kali ? .template : .original)
                     .resizable()
                     .scaledToFit()
@@ -903,6 +1014,7 @@ private struct GuestCatalogCard<Options: View, Actions: View>: View {
         case .arch: 0.55
         case .kali: 0.63
         case .lineageOS: 0.44
+        case .steamFrame: 0.67
         }
     }
 
@@ -919,6 +1031,7 @@ private struct GuestCatalogCard<Options: View, Actions: View>: View {
         case .arch: "A rolling-release Linux distribution for ARM devices."
         case .kali: "Kali’s ARM64 cloud image with an optional Xfce desktop."
         case .lineageOS: "An Android-based system with a touch interface."
+        case .steamFrame: "Console and experimental Plasma desktop for a prepared Steam Frame disk."
         }
     }
 }
@@ -1049,7 +1162,7 @@ private struct GuestIdentity: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            (release.icon.map { Image($0) } ?? Image(systemName: "apps.iphone"))
+            (release.icon.map { Image($0) } ?? Image(systemName: release.fallbackSymbol))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 54, height: 54)
